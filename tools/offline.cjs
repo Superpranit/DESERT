@@ -35,7 +35,7 @@ const pack = {
 html = html.replace('url(cover.webp)', 'url("' + data('cover.webp', 'image/webp') + '")')
 const vars = 'window.offline=' + JSON.stringify(pack) + ';'
 html = html.replace(
-  '<script type="module" src="app.js"></script>',
+  /<script type="module" src="app\.js[^"]*"><\/script>/,
   () => '<script>' + vars + script.replace(/<\/script/gi, '<\\/script') + '</script>',
 )
 fs.writeFileSync('OPEN.html', html)

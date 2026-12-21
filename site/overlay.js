@@ -1,6 +1,17 @@
 // Two flat caption boxes, stepped like a comic page. They pop in one after the other.
 const think = document.querySelector('#think')
-think.innerHTML = `<div class="cloud"><svg class="tail" viewBox="0 0 320 200" aria-hidden="true"><path/></svg><p class="cap one">Karm karo,<br>Vardaan.</p><p class="cap two">Fal ki chinta<br>mat karo!</p></div>`
+// The styling lives here with the markup, so a phone can never mix an old one with a new one.
+const style = document.createElement('style')
+style.textContent = `@font-face{font-family:Caption;src:url(vendor/caption.woff2)}
+.cloud{aspect-ratio:320/200;container-type:inline-size}
+.say{position:absolute;margin:0;padding:3.6cqw 5.4cqw 3.2cqw;background:#0f7f6b;color:#fffdf6;font:400 8.2cqw/1.16 Caption,'Comic Sans MS',sans-serif;-webkit-text-stroke:.16cqw #fffdf6;letter-spacing:.03em;text-transform:uppercase;text-align:center;white-space:nowrap;font-style:italic;animation:pop .26s cubic-bezier(.3,1.4,.5,1) both}
+.one{left:1%;top:3%;clip-path:polygon(0 3%,99% 0,100% 96%,1.5% 100%)}.two{right:1%;bottom:3%;clip-path:polygon(1.2% 0,100% 4%,98.8% 100%,0 97%);animation-delay:.55s}
+.saytail{position:absolute;inset:0;width:100%;height:100%;overflow:visible;fill:#0f7f6b;transform-origin:50% 90%;animation:drop .3s .72s cubic-bezier(.3,1.3,.5,1) both}@keyframes drop{from{transform:scaleY(0);opacity:0}to{transform:none;opacity:1}}
+@keyframes pop{from{transform:scale(.02) rotate(-4deg);opacity:0}to{transform:scale(1);opacity:1}}
+@media(prefers-reduced-motion:reduce){.say,.saytail{animation:none}}
+`
+document.head.append(style)
+think.innerHTML = `<div class="cloud"><svg class="saytail" viewBox="0 0 320 200" aria-hidden="true"><path/></svg><p class="say one">Karm karo,<br>Vardaan.</p><p class="say two">Fal ki chinta<br>mat karo!</p></div>`
 let hideTimer
 export function showBubble(visible) {
   clearTimeout(hideTimer)
@@ -36,7 +47,7 @@ export function placeBubble(pt) {
     b = a + (vertical ? 34 : 38),
     my = 180 + (ty - 180) * 0.62
   think
-    .querySelector('.tail path')
+    .querySelector('.saytail path')
     .setAttribute('d', `M${a} 178 Q${a + 3} ${my} ${tx} ${ty} Q${b - 3} ${my + 8} ${b} 178Z`)
 }
 let ctx,

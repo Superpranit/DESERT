@@ -12,7 +12,7 @@ else if(!qs.has('home')&&((isSecureContext&&matchMedia('(pointer:coarse)').match
 .on .tools{opacity:.32;transition:opacity .3s}.on .tools:hover,.on .tools:focus-within{opacity:1}
 @font-face{font-family:Marcellus;src:url(vendor/marcellus.woff2)}
 @font-face{font-family:Manrope;src:url(vendor/manrope.woff2)}
-@font-face{font-family:Balloon;font-weight:700;src:url(vendor/comic-neue-700.woff2)}@font-face{font-family:Balloon;font-weight:700;font-style:italic;src:url(vendor/comic-neue-700i.woff2)}
+@font-face{font-family:Caption;src:url(vendor/caption.woff2)}
 *{box-sizing:border-box}body{margin:0;background:#1a0f08;color:#fff1d2;font:500 16px Manrope,sans-serif;overflow:hidden;user-select:none}button{font:inherit;cursor:pointer;color:inherit;background:none;border:0;padding:0;touch-action:manipulation}
 [hidden],.auto #intro,.preview #intro{display:none!important}
 #intro,#ar,#track,#cinema,#scan,#loading,#error,#think,.bars{position:fixed;inset:0}
@@ -45,10 +45,9 @@ footer svg{width:40px}
 .tools button{height:36px;min-width:36px;padding:0 11px;font-size:12px;background:#12090052;border:1px solid #ffefcf55;border-radius:30px;backdrop-filter:blur(6px)}
 #close{font-size:21px}#think{pointer-events:none;z-index:6;--ink:#140a04;--rust:#b8461b;--paper:#fbf1dc}
 #think>div{position:absolute}
-.cloud{aspect-ratio:320/200;container-type:inline-size;animation:pop .3s cubic-bezier(.3,1.5,.5,1) both;transform-origin:30% 95%}
-.cloud svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
-.ink{fill:#120c0a}.paper{fill:#fffdf8}
-.words{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;font:700 9cqw/1.12 Balloon,'Comic Sans MS',sans-serif;letter-spacing:.015em;text-transform:uppercase;white-space:nowrap;color:#120c0a;animation:appear .16s .16s both}
+.cloud{aspect-ratio:320/200;container-type:inline-size}
+.cap{position:absolute;margin:0;padding:3.6cqw 5.4cqw 3.2cqw;background:#0f7f6b;color:#fffdf6;font:400 8.2cqw/1.16 Caption,'Comic Sans MS',sans-serif;-webkit-text-stroke:.16cqw #fffdf6;letter-spacing:.03em;text-transform:uppercase;text-align:center;white-space:nowrap;font-style:italic;animation:pop .26s cubic-bezier(.3,1.4,.5,1) both}
+.one{left:1%;top:3%;clip-path:polygon(0 3%,99% 0,100% 96%,1.5% 100%)}.two{right:1%;bottom:3%;clip-path:polygon(1.2% 0,100% 4%,98.8% 100%,0 97%);animation-delay:.55s}
 @keyframes pop{from{transform:scale(.02) rotate(-4deg);opacity:0}to{transform:scale(1);opacity:1}}
 @keyframes appear{from{opacity:0}to{opacity:1}}#think.puff{transition:.3s;transform:scale(1.2);opacity:0}
 @media(max-width:740px),(max-aspect-ratio:1/1){
@@ -57,7 +56,7 @@ footer svg{width:40px}
  h1{font-size:clamp(43px,13.5vw,88px)}.kicker{font-size:9px}.btn{padding:14px 17px;font-size:13px}footer{display:none}.actions{gap:8px}
 }
 @media(max-height:590px){footer,main p{display:none}h1{font-size:12vh}#intro{align-items:center;padding-bottom:0}}
-@media(prefers-reduced-motion:reduce){.cloud,.words{animation:none}}
+@media(prefers-reduced-motion:reduce){.cap{animation:none}}
 #track[style*="--pw"]:before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:var(--pw);height:var(--ph);box-shadow:0 2px 3px #19090499,10px 19px 30px #15050177,0 0 1px 1px #ffe8be4a;pointer-events:none;z-index:-1}
 </style>
 </head><body>

@@ -1,42 +1,6 @@
-// A clean ink-on-white comic balloon. The tail is redrawn each frame so it always points at the worm.
+// Two flat caption boxes, stepped like a comic page. They pop in one after the other.
 const think = document.querySelector('#think')
-think.innerHTML = `<div class="cloud"><svg viewBox="0 0 320 200" aria-hidden="true"><path class="ink"/><path class="paper"/></svg>
-<div class="words"><span>Karm karo,</span><span><i>Vardaan.</i></span><span>Fal ki chinta</span><span>mat karo!</span></div></div>`
-const ink = think.querySelector('.ink'),
-  paper = think.querySelector('.paper')
-// Slightly squared oval, a touch uneven like a hand-drawn balloon.
-function balloon(tx, ty, grow) {
-  const cx = 160,
-    cy = 100,
-    aim = Math.atan2((ty - cy) / 88, (tx - cx) / 152),
-    half = 0.075 + grow * 0.004,
-    at = (a) => {
-      const c = Math.cos(a),
-        s = Math.sin(a),
-        e = 2 / 2.35,
-        wob = 1 + 0.008 * Math.sin(a * 3 + 1)
-      return [
-        cx + (152 + grow) * wob * Math.sign(c) * Math.abs(c) ** e,
-        cy + (88 + grow) * wob * Math.sign(s) * Math.abs(s) ** e,
-      ]
-    }
-  let d = ''
-  for (let i = 0; i <= 90; i++) {
-    const a = aim + half + ((Math.PI * 2 - half * 2) * i) / 90
-    d += (i ? 'L' : 'M') + at(a).map((n) => n.toFixed(2)).join(' ')
-  }
-  // both sides of the tail bend the same way and meet in a sharp point
-  const [ax, ay] = at(aim - half),
-    [bx, by] = at(aim + half),
-    len = Math.hypot(tx - cx, ty - cy) || 1,
-    ux = (tx - cx) / len,
-    uy = (ty - cy) / len,
-    px = tx + ux * grow * 3.2,
-    py = ty + uy * grow * 3.2,
-    bend = 7,
-    q = (x, y) => `${((x + px) / 2 - uy * bend).toFixed(2)} ${((y + py) / 2 + ux * bend).toFixed(2)}`
-  return d + `Q${q(ax, ay)} ${px.toFixed(2)} ${py.toFixed(2)}Q${q(bx, by)} ${bx.toFixed(2)} ${by.toFixed(2)}Z`
-}
+think.innerHTML = `<div class="cloud"><p class="cap one">Karm karo,<br>Vardaan.</p><p class="cap two">Fal ki chinta<br>mat karo!</p></div>`
 let hideTimer
 export function showBubble(visible) {
   clearTimeout(hideTimer)
@@ -64,12 +28,6 @@ export function placeBubble(pt) {
     top: cy - h / 2 + 'px',
     width: w + 'px',
   })
-  // stop the tail just short of the worm's lip
-  const k = vertical ? 0.3 : 0.34,
-    tx = ((x + (cx - x) * k - (cx - w / 2)) * 320) / w,
-    ty = ((y + (cy - y) * k - (cy - h / 2)) * 320) / w
-  ink.setAttribute('d', balloon(tx, ty, 2.1))
-  paper.setAttribute('d', balloon(tx, ty, 0))
 }
 let ctx,
   master,

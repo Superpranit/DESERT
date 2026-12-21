@@ -1,0 +1,15 @@
+{
+  "name": "sand-leviathan",
+  "private": true,
+  "description": "Scan a poster: it blows away as sand, you fly into a desert, and a sandworm rises to say Karm karo, Vardan. Web AR, no app.",
+  "scripts": {
+    "serve": "python3 -m http.server 8765 --directory site",
+    "poster": "python3 tools/make_poster.py",
+    "target": "node tools/compile-target.cjs",
+    "fakecam": "python3 tools/make_fake_camera.py",
+    "test": "node tools/ar-check.cjs",
+    "deploy": "bash tools/deploy.sh"
+  },
+  "dependencies": { "mind-ar": "1.2.5", "three": "0.160.0" },
+  "devDependencies": { "playwright": "1.62.1" }
+}

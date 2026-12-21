@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { loadWorm, buildDesert, groundAt } from './desert.js?v=23'
-import { sound, rumble, scatter, thoughtCue, showBubble, placeBubble } from './overlay.js?v=23'
+import { loadWorm, buildDesert, groundAt } from './desert.js?v=24'
+import { sound, rumble, scatter, thoughtCue, showBubble, placeBubble } from './overlay.js?v=24'
 
 const $ = (s) => document.querySelector(s),
   V = T.Vector3,
@@ -365,7 +365,6 @@ function tick(t) {
 async function reset() {
   if (phase === 'loading') return
   state('loading')
-  $('#loading').hidden = false
   $('.end').hidden = true
   root.classList.remove('ended')
   delete root.dataset.event
@@ -454,6 +453,7 @@ async function start(isPreview, gesture = false) {
       camera = new T.PerspectiveCamera(48, innerWidth / innerHeight, 0.012, 180)
       track.style.background = 'radial-gradient(ellipse at 42% 27%,#9c7046,#432a1b 49%,#170d08 95%)'
     } else {
+      scan.hidden = false // straight to the scan frame, no loading screen
       const { MindARThree } = await import('mindar-image-three')
       mind = new MindARThree({
         container: track,
@@ -461,8 +461,8 @@ async function start(isPreview, gesture = false) {
         uiScanning: 'no',
         uiLoading: 'no',
         uiError: 'no',
-        filterMinCF: 0.0001,
-        filterBeta: 0.001,
+        filterMinCF: 0.001,
+        filterBeta: 1000,
         maxTrack: 1,
       })
       ;({ scene, camera, renderer } = mind)
@@ -489,7 +489,9 @@ async function start(isPreview, gesture = false) {
     }
     let size
     ;[model, photo, size] = await assets
-    ph = size.h / size.w
+    // Trust the picture itself: a stale target.json would squash the AR page against the real one.
+    const pic = photo.image
+    ph = pic?.width && pic?.height ? pic.height / pic.width : size.h / size.w
     photo.colorSpace = T.SRGBColorSpace
     printWorld = buildDesert(anchor?.group || scene, { portal: true, ph, lite })
     printWorld.setPhoto(photo)

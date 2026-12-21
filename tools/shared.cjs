@@ -23,6 +23,7 @@ exports.run = async (fn, args = []) => {
         html: 'text/html',
         json: 'application/json',
         jpg: 'image/jpeg',
+        webp: 'image/webp',
         woff2: 'font/woff2',
       }[file.split('.').pop()] || 'application/octet-stream',
     )

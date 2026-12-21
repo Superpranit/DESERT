@@ -1,10 +1,14 @@
-# Sand Leviathan
+# Sand Leviathan · Enhanced edition
 
-A 30-second desert encounter for Vardan. An original sandworm breaks the surface, pauses, delivers a four-second thought and disappears beneath the dunes.
+A Dune-inspired desert encounter for Vardaan, just over 30 seconds long. An original sandworm breaks the surface, pauses, delivers a four-second thought and disappears beneath the dunes.
 
 ## Watch first
 
-Open **site/encounter.mp4** in a video player for the recorded version with sound. For the real-time version, open a terminal in the extracted Sand-Leviathan folder and run
+Extract the complete folder. Open **OPEN.html** on a computer and choose **Enter the desert**. The model, shaders, sound synthesis and fonts are included. This camera-free preview can run offline. Keep the site folder beside it for video fallback.
+
+This edition keeps the original QR poster, 3D model, flight, chase, thought bubble and return to camera. Dust follows the underground path, curls out from the breach and settles as the worm rises. The camera eases in for the message. The revised lighting brings out the dune crests and the ridges around the mouth.
+
+Open **site/encounter.mp4** in a video player for the recorded version with sound. For the web version, open a terminal in the extracted Sand-Leviathan-Enhanced folder and run
 
 ```sh
 python3 -m http.server 8000 --directory site
@@ -13,7 +17,7 @@ python3 -m http.server 8000 --directory site
 Open [the start screen](http://localhost:8000/?home) and select **Watch preview**. A tap unlocks audio. The web page needs an HTTP server, so opening index.html as a file will not load the modules. The ready-to-serve site includes Three.js 0.160.0, MindAR 1.2.5, fonts, the compressed GLB and the tracking data. There is no site build step.
 
 - **?preview** starts without a camera. Use Sound on the top right if you started without tapping.
-- **?home** keeps the two choices visible on a phone. **#ar** requests the camera. A secure, top-level phone page defaults to the camera in the GitHub edition. The private review edition opens on the two choices.
+- **?home** keeps the two choices visible on a phone. **#ar** requests the camera. A secure, top-level phone page defaults to the camera. Tap the sound button to enable audio after an automatic start.
 - **?preview&lite** lowers the terrain detail and particle count. **?preview&video** forces the recorded version. WebGL 2 is required for the 3D scenes and tracking.
 - **?orbit** flies into an empty desert for lighting review. **?still** freezes near the reveal. **?preview&dist=2.1** adjusts the virtual viewing distance.
 - The optional command `node tools/cdn.cjs` switches the import map to the specified jsDelivr releases. `node tools/cdn.cjs --local` restores the bundled modules. Use the bundled version at a venue with unreliable internet.
@@ -22,7 +26,7 @@ Open [the start screen](http://localhost:8000/?home) and select **Watch preview*
 
 Open **artwork/poster-30x40cm.pdf** full screen on a second display, or print at actual size. Open the hosted experience directly in Safari or Chrome, choose **Start camera** and allow access. Frame the full poster in good light. Hold steady until you enter the desert. At the end, turn away from the poster for at least one second, then return. In preview mode select **Play again**.
 
-The QR encodes **https://superpranit.github.io/DESERT/**. This is the proposed GitHub destination. The separately hosted private review site is independent of it. Confirm that the public address works on another device before ordering production prints. Phone camera access requires HTTPS. A laptop's localhost address works on that laptop only.
+The QR encodes **https://superpranit.github.io/DESERT/**. This is the proposed GitHub destination. This archive has not been published. Confirm that the public address works on another device before ordering production prints. Phone camera access requires HTTPS. A laptop's localhost address works on that laptop only.
 
 ## Sequence
 
@@ -41,7 +45,7 @@ flowchart TD
  J --> B
 ```
 
-The camera pose is measured relative to the tracked poster. Tracking pauses when the second renderer takes over. Motion follows elapsed time. Reduced-motion mode shortens the flight and disables breathing movement, vibration and flashing comic lines. The native preview uses generated wind, bass and an emergence call. The recorded film has a separately synthesised stereo mix.
+The camera pose is measured relative to the tracked poster. Tracking pauses when the second renderer takes over. Motion follows elapsed time. Reduced-motion mode shortens the flight and disables breathing movement, vibration and flashing comic lines. The native preview uses generated wind, stereo sand movement, bass, an emergence call and four short notes for the bubble. The recorded film has a separately synthesised stereo mix.
 
 ## Regenerate assets and test
 
@@ -54,10 +58,15 @@ python3 -m venv .venv
 source .venv/bin/activate
 python3 -m pip install -r tools/requirements.txt
 npm test
+node tools/offline-check.cjs
 npm run ar
 ```
 
 The camera test builds a looping Y4M from the final poster, records eight screenshots under test-frames and checks for the desktop browser's ended state and script errors. Use CHROMIUM to point at an existing Chromium executable if required. The test logs in tools are from simulated input. The preview check samples the timeline and runs replay in a second viewport. Physical prints, iPhone Safari, Android Chrome and haptics need venue testing.
+
+### Regenerate the offline preview
+
+Run `node tools/offline.cjs` after changing the web version, model or print. The opening menu uses site/cover.webp, an unmarked copy of artwork/source.png. The dissolving print uses the matching site/target.jpg with the QR. The cover can be regenerated with `convert artwork/source.png -quality 89 site/cover.webp`.
 
 ### Poster and target
 
@@ -81,7 +90,7 @@ The script runs weld, simplify at 0.14, resize to fit 1024 × 2048, JPEG quality
 
 ### Regenerate the video fallback
 
-Use FFmpeg with libx264, plus the tools installed above. The recording takes 12 distinct simulation samples per second and blends frames to encode at 24 fps. The live renderer runs at the device refresh rate when performance allows. Keep the film and the live sequence in sync after edits.
+Use FFmpeg with libx264, plus the tools installed above. The recording takes 20 distinct simulation samples per second at 960 × 540. The live renderer runs at the device refresh rate when performance allows. Keep the film and the live sequence in sync after edits.
 
 ```sh
 node tools/render.cjs
@@ -96,7 +105,7 @@ With write access to the **Superpranit/DESERT** repository, run the following fr
 bash tools/deploy.sh https://github.com/Superpranit/DESERT.git
 ```
 
-In GitHub Pages settings select **Deploy from a branch**, **gh-pages** and **/ (root)**. Check target.jpg, targets.mind and sandworm.glb at the published path, then test a real QR scan. The script was tested with a local Git remote. No GitHub push was made during the rebuild.
+In GitHub Pages settings select **Deploy from a branch**, **gh-pages** and **/ (root)**. Check target.jpg, targets.mind and sandworm.glb at the published path, then test a real QR scan. No GitHub push was made for this edition.
 
 ## Editing guide
 

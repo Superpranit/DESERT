@@ -1,0 +1,19 @@
+SAND LEVIATHAN    /    FOR VARDAAN
+
+Unzip the whole folder first.
+
+WATCH
+Open OPEN.html in a desktop browser and click Enter the desert.
+Use headphones for the moving sand and low rumble. Choose Play again to replay.
+For the recorded version, play site/encounter.mp4.
+
+TRY THE POSTER IN AR
+The camera version is in site/. It needs to be served over HTTPS.
+The proof in artwork/poster-30x40cm.pdf points to
+https://superpranit.github.io/DESERT/
+
+This ZIP does not publish the site. Verify the hosted address before printing.
+Once hosted, scan the QR, allow camera access, then keep the full poster in view.
+Tap Sound to hear the encounter. Look away after the worm dives and return to replay.
+
+For local testing, hosting and editing, see README.md.

@@ -2,7 +2,7 @@
 const fs = require('fs'),
   path = require('path')
 require('./shared.cjs').run(async (b, url) => {
-  const p = await b.newPage({ viewport: { width: 720, height: 480 } })
+  const p = await b.newPage({ viewport: { width: 960, height: 540 } })
   p.on('pageerror', console.error)
   p.on('console', (e) => {
     if (e.type() === 'error') console.log(e.text().slice(0, 900))
@@ -14,8 +14,8 @@ require('./shared.cjs').run(async (b, url) => {
   })
   const dir = process.argv[2] || 'frames'
   fs.mkdirSync(dir, { recursive: true })
-  for (let i = 0; i < 372; i++) {
-    const t = i / 12
+  for (let i = 0; i < 620; i++) {
+    const t = i / 20
     await p.evaluate((t) => {
       window.seek(t)
       let time = t - (3.6 + 5.2 * 0.72 + (10 + Math.PI * 1.5 + 6 + 6) / 3.4 + 3.8)
@@ -25,6 +25,6 @@ require('./shared.cjs').run(async (b, url) => {
       }
     }, t)
     await p.screenshot({ path: path.join(dir, String(i).padStart(4, '0') + '.jpg'), quality: 97 })
-    if (!(i % 12)) console.log(i, new Date().toISOString())
+    if (!(i % 20)) console.log(i, new Date().toISOString())
   }
 })

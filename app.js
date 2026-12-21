@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { loadWorm, buildDesert, groundAt } from './desert.js'
-import { sound, rumble, scatter, thoughtCue, showBubble, placeBubble } from './overlay.js'
+import { loadWorm, buildDesert, groundAt } from './desert.js?v=23'
+import { sound, rumble, scatter, thoughtCue, showBubble, placeBubble } from './overlay.js?v=23'
 
 const $ = (s) => document.querySelector(s),
   V = T.Vector3,

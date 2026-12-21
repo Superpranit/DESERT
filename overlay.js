@@ -1,51 +1,42 @@
-// The outline and the two sets of ink strokes are stable across frames.
-let seed = 187
-const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+// A clean ink-on-white comic balloon. The tail is redrawn each frame so it always points at the worm.
 const think = document.querySelector('#think')
-let points = Array.from({ length: 11 }, (_, i) => {
-  const a = (i * Math.PI * 2) / 11,
-    r = 0.93 + rand() * 0.08
-  return [160 + 138 * Math.cos(a) * r, 110 + 84 * Math.sin(a) * r]
-})
-const path =
-  'M' +
-  points[0] +
-  points
-    .slice(1)
-    .concat([points[0]])
-    .map(([x, y], i) => {
-      const r = Math.hypot(x - points[i][0], y - points[i][1]) * (0.54 + 0.09 * rand())
-      return `A${r} ${r} 0 0 1 ${x} ${y}`
-    })
-    .join('') +
-  'Z'
-function lines() {
-  return (
-    '<g>' +
-    Array.from({ length: 117 }, (_, i) => {
-      const a = ((i + rand()) * 360) / 117,
-        b = rand() * 0.012
-      return `<path transform="rotate(${a})" d="M${0.8 + rand() * 0.32} 0 L1.75 ${b} V-${b} Z"/>`
-    }).join('') +
-    '</g>'
-  )
+think.innerHTML = `<div class="cloud"><svg viewBox="0 0 320 200" aria-hidden="true"><path class="ink"/><path class="paper"/></svg>
+<div class="words"><span>Karm karo,</span><span><i>Vardaan.</i></span><span>Fal ki chinta</span><span>mat karo!</span></div></div>`
+const ink = think.querySelector('.ink'),
+  paper = think.querySelector('.paper')
+// Slightly squared oval, a touch uneven like a hand-drawn balloon.
+function balloon(tx, ty, grow) {
+  const cx = 160,
+    cy = 100,
+    aim = Math.atan2((ty - cy) / 88, (tx - cx) / 152),
+    half = 0.075 + grow * 0.004,
+    at = (a) => {
+      const c = Math.cos(a),
+        s = Math.sin(a),
+        e = 2 / 2.35,
+        wob = 1 + 0.008 * Math.sin(a * 3 + 1)
+      return [
+        cx + (152 + grow) * wob * Math.sign(c) * Math.abs(c) ** e,
+        cy + (88 + grow) * wob * Math.sign(s) * Math.abs(s) ** e,
+      ]
+    }
+  let d = ''
+  for (let i = 0; i <= 90; i++) {
+    const a = aim + half + ((Math.PI * 2 - half * 2) * i) / 90
+    d += (i ? 'L' : 'M') + at(a).map((n) => n.toFixed(2)).join(' ')
+  }
+  // both sides of the tail bend the same way and meet in a sharp point
+  const [ax, ay] = at(aim - half),
+    [bx, by] = at(aim + half),
+    len = Math.hypot(tx - cx, ty - cy) || 1,
+    ux = (tx - cx) / len,
+    uy = (ty - cy) / len,
+    px = tx + ux * grow * 3.2,
+    py = ty + uy * grow * 3.2,
+    bend = 7,
+    q = (x, y) => `${((x + px) / 2 - uy * bend).toFixed(2)} ${((y + py) / 2 + ux * bend).toFixed(2)}`
+  return d + `Q${q(ax, ay)} ${px.toFixed(2)} ${py.toFixed(2)}Q${q(bx, by)} ${bx.toFixed(2)} ${by.toFixed(2)}Z`
 }
-think.innerHTML = `<svg class="rays" viewBox="-1 -1 2 2" preserveAspectRatio="none" fill="#190f05"><g style="animation:none" transform="scale(1.12 1)">${lines()}${lines()}</g></svg>
-<div class="cloud"><svg viewBox="0 0 320 220">
-<defs><pattern id="dots" width="7" height="7" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><circle cx="3" cy="3" r="1.35" fill="#b8461b" opacity=".6"/></pattern>
-<linearGradient id="fade" x2="80%" y2="80%"><stop offset=".36" stop-color="black"/><stop offset="1" stop-color="white"/></linearGradient>
-<mask id="tint"><rect width="320" height="220" fill="url(#fade)"/></mask>
-<path id="outline" d="${path}"/></defs>
-<use href="#outline" x="9" y="10" fill="#b8461b"/><use href="#outline" fill="#fbf1dc"/><use href="#outline" fill="url(#dots)" mask="url(#tint)"/>
-<use href="#outline" fill="none" stroke="#140a04" stroke-width="5"/><use href="#outline" x="-3" y="3" fill="none" stroke="#140a04" stroke-width="1.6"/></svg>
-<div class="words">Karm karo, Vardaan<b>Fal ki chinta mat karo!</b></div><span class="sfx">ゴゴゴ</span></div>`
-const dots = [12, 20, 31].map((d, i) => {
-  const e = document.createElement('div')
-  e.className = 'dot'
-  e.style.cssText = `width:${d}px;height:${d}px;animation-delay:${i * 0.12}s`
-  think.append(e)
-  return e
-})
 let hideTimer
 export function showBubble(visible) {
   clearTimeout(hideTimer)
@@ -65,7 +56,7 @@ export function placeBubble(pt) {
     y = (H * (1 - pt.y)) / 2
   const vertical = W / H < 1.15,
     w = vertical ? Math.min(W * 0.78, H * 0.36) : Math.min(460, W * 0.39, H * 0.52),
-    h = w * 0.6875
+    h = w * 0.625
   const cx = Math.min(W - w * 0.58, x + (vertical ? 0.09 : 0.304) * W),
     cy = vertical ? H * 0.112 + h * 0.5 : Math.max(H * 0.135 + h * 0.5, y - h * 0.83)
   Object.assign(think.querySelector('.cloud').style, {
@@ -73,13 +64,12 @@ export function placeBubble(pt) {
     top: cy - h / 2 + 'px',
     width: w + 'px',
   })
-  dots.forEach((e, i) => {
-    const k = vertical ? 0.311 + i * 0.093 : 0.348 + i * 0.085
-    const size = [0.035, 0.052, 0.073][i] * w
-    e.style.width = e.style.height = size + 'px'
-    e.style.left = x + (cx - x) * k - e.offsetWidth / 2 + 'px'
-    e.style.top = y + (cy - y) * k - e.offsetHeight / 2 + 'px'
-  })
+  // stop the tail just short of the worm's lip
+  const k = vertical ? 0.3 : 0.34,
+    tx = ((x + (cx - x) * k - (cx - w / 2)) * 320) / w,
+    ty = ((y + (cy - y) * k - (cy - h / 2)) * 320) / w
+  ink.setAttribute('d', balloon(tx, ty, 2.1))
+  paper.setAttribute('d', balloon(tx, ty, 0))
 }
 let ctx,
   master,

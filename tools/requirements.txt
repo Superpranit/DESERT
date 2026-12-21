@@ -1,9 +1,6 @@
 numpy
-scipy
-Pillow
 opencv-python-headless
-plyfile
+Pillow
 qrcode
-zxing-cpp
 reportlab
-
+scipy

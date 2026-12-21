@@ -1,18 +1,19 @@
 #!/usr/bin/env bash
-# Publish the website (the site/ folder) to GitHub Pages, on the gh-pages branch of this repo.
-# Usage (repo root): bash tools/deploy.sh
+# Only deploy the static files. A normal push preserves existing branch history.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-REMOTE=$(git remote get-url origin)
-for f in index.html app.js desert.js target.jpg target.json targets.mind; do [ -e "site/$f" ] || { echo "missing site/$f"; exit 1; }; done
-TMP=$(mktemp -d)
-cp -R site/. "$TMP"/
-touch "$TMP/.nojekyll"
-cd "$TMP"
-git init -q
-git checkout -q -b gh-pages
-git add -A
-git -c user.name="${GIT_AUTHOR_NAME:-sand-leviathan}" -c user.email="${GIT_AUTHOR_EMAIL:-sand-leviathan@users.noreply.github.com}" commit -qm "Publish site $(date -u +%Y-%m-%dT%H:%MZ)"
-git push -qf "$REMOTE" gh-pages
-cd - >/dev/null; rm -rf "$TMP"
-echo "Pushed to gh-pages. GitHub Pages updates in 1-2 minutes."
+remote="${1:-$(git remote get-url origin)}"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+git init -q -b gh-pages "$tmp"
+git -C "$tmp" remote add origin "$remote"
+if git -C "$tmp" ls-remote --exit-code --heads origin gh-pages > /dev/null; then
+ git -C "$tmp" fetch --depth=1 origin gh-pages
+ git -C "$tmp" reset --hard FETCH_HEAD
+ git -C "$tmp" rm -rq --ignore-unmatch .
+fi
+cp -R site/. "$tmp"
+touch "$tmp/.nojekyll"
+git -C "$tmp" add -A
+git -C "$tmp" commit -m 'Deploy Sand Leviathan'
+git -C "$tmp" push origin HEAD:gh-pages

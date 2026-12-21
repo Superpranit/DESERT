@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 const V = T.Vector3,
   { sin, cos, exp, abs, floor, PI } = Math,
   { clamp, lerp, smoothstep } = T.MathUtils
-export const SUN = new V(-0.62, 0.17, -0.77).normalize()
+export const SUN = new V(-0.48, 0.15, -0.87).normalize()
 const N = 512,
   H = new Float32Array(N * N),
   R = 0.78
@@ -82,15 +82,24 @@ float cloud(vec2 p){return .55*noise2(p)+.27*noise2(p*2.09)+.135*noise2(p*4.23)+
 vec3 skyCol(vec3 d){
  float a=distance(d,sun);
  float v=smoothstep(-.07,.84,d.y);
- vec3 col=mix(vec3(1.26,.39,.082),vec3(.14,.037,.014),pow(v,.47));
- vec3 moon=normalize(vec3(.62,.4,-.68));
- float r=distance(d,moon);
- float mask=(1.-smoothstep(.331,.335,r))*smoothstep(-.22,.19,moon.x-d.x+d.y-moon.y);
- col+=vec3(1.,.66,.34)*.32*mask*(.43+.5*smoothstep(.23,.34,r)+.24*noise2(d.xy*28.));
+ vec3 col=mix(vec3(1.26,.39,.073),vec3(.045,.009,.011),pow(v,.345));
+ vec3 moon=normalize(vec3(.367,.34,-.9));
+ vec3 right=normalize(cross(moon,vec3(0,1,0)));
+ vec2 uv=vec2(dot(d,right),dot(d,cross(right,moon)))/.174;
+ float r=length(uv);
+ if(r<1.012&&dot(d,moon)>.0){
+  vec3 normal=vec3(uv,sqrt(max(.0,1.-r*r)));
+  float sunlit=max(.0,dot(normal,normalize(vec3(-.88,.35,.16))));
+  float band=uv.y+.34*uv.x+.15*normal.z;
+  float streaks=cloud(vec2(uv.x*2.,band*21.+.97*noise2(uv*6.)));
+  float air=pow(1.-normal.z,3.);
+  vec3 dustworld=col*.64+vec3(1.32,.76,.37)*(.49+.45*streaks)*sunlit+vec3(1.,.57,.25)*air*(.22+sunlit*.22);
+  col=mix(col,dustworld,(1.-smoothstep(.994,1.009,r))*smoothstep(.055,.36,d.y)*.82);
+ }
  float dust=cloud(d.xz*vec2(5.,7.)+vec2(uTime*.018,d.y*20.));
- col*=.83+.34*dust;
- col+=vec3(1.,.55,.18)*(.095/(a*a*6.+.08)+1.4*exp(-a*16.));
- col+=vec3(5.,4.,2.)*(1.-smoothstep(.026,.03,a));
+ col*=.79+.35*dust;
+ col+=vec3(1.,.55,.18)*(.046/(a*a*6.+.06)+1.12*exp(-a*16.));
+ col+=vec3(5.,4.,2.)*(1.-smoothstep(.038,.042,a));
  return col;
 }
 vec3 mist(vec3 col,vec3 delta){
@@ -105,7 +114,7 @@ const finish = `
 const terrainVS =
   shared +
   `
-uniform vec4 uTr[40]; uniform bool activeTrail;
+uniform vec4 uTr[40]; uniform bool activeTrail;uniform float breakout;
 varying vec3 P,n;varying float churn;
 float trail(vec2 p){
  if(!activeTrail||p.x < -35.||p.x>5.||p.y< -29.||p.y> -7.)return 0.;
@@ -114,7 +123,7 @@ float trail(vec2 p){
   vec4 t=uTr[i];vec2 v=p-t.xy;float ds=dot(v,v);
   if(ds>25.||t.z<.01)continue;
   float e=sqrt(ds)/t.z;
-  if(t.w< -1.5)mound=max(mound,t.z*exp(-e*e*.65));
+  if(t.w< -1.5)mound=max(mound,t.z*exp(-e*e*.65)*(1.-breakout));
   else{
    float fade=exp(-max(0.,t.w)*.34);
    cut=max(cut,.27*fade*exp(-e*e*1.35));
@@ -124,10 +133,13 @@ float trail(vec2 p){
  return mound-cut;
 }
 void main(){
- vec2 p=position.xz,ex=vec2(.14,0.);
+ // Allocate triangles to the near basin and leave the far horizon coarse.
+ vec2 p=position.xz+vec2(0.,14.),ex=vec2(.095,0.);
+ vec2 q=abs(p)/vec2(80.,p.y<0.?111.:49.);
+ p=p*(.19+.81*q*q)-vec2(0.,14.);
  churn=trail(p);float h=ground(p)+churn;
  P=vec3(p.x,h,p.y);
- n=normalize(vec3(ground(p-ex)-ground(p+ex)+2.*(churn-trail(p+ex)),.28,ground(p-ex.yx)-ground(p+ex.yx)+2.*(churn-trail(p+ex.yx))));
+ n=normalize(vec3(ground(p-ex)-ground(p+ex)+2.*(churn-trail(p+ex)),.19,ground(p-ex.yx)-ground(p+ex.yx)+2.*(churn-trail(p+ex.yx))));
  gl_Position=projectionMatrix*modelViewMatrix*vec4(P,1.);
 }`
 const terrainFS =
@@ -139,10 +151,11 @@ void main(){
  if(uPortal>.5&&P.z>-.01)discard;
  vec3 D=P-uCam;float d=length(D);
  float drift=cloud(P.xz*.65);
- float w=P.x*29.+P.z*18.+drift*18.+sin(P.z*5.+P.x);
+ float w=P.x*31.+P.z*14.+drift*18.+1.45*sin(P.z*4.7+P.x*1.6)+2.4*sin(P.x*4.2+P.z*2.1);
+ w+=1.35*noise2(P.xz*2.8);
  float ripple=sin(w+.55*sin(w))*(1.-smoothstep(.2,3.,fwidth(w)));
  float grain=rnd(floor(P.xz*270.));
- vec3 normal=normalize(n+vec3(.095,0.,.055)*ripple);
+ vec3 normal=normalize(n+vec3(.069,0.,.034)*ripple*(.16+1.2*drift)*(1.-smoothstep(.02,.48,abs(churn))));
  float diffuse=smoothstep(-.18,.57,dot(normal,sun));
  float shade=0.;
  if(castPower>0.)for(int i=0;i<12;i++){
@@ -156,9 +169,9 @@ void main(){
   ridge=max(ridge,ground(P.xz+sun.xz*t)-P.y-t*.19);
  }
  diffuse*=1.-.83*smoothstep(.0,.5,ridge);
- vec3 base=mix(vec3(.068,.012,.005),vec3(1.32,.468,.117),diffuse);
+ vec3 base=mix(vec3(.042,.008,.005),vec3(1.27,.43,.104),diffuse);
  base*=.82+.27*drift+.058*ripple+.11*grain;
- base*=1.-.66*shade*castPower;
+ base*=1.-.83*shade*castPower;
  base+=vec3(1.,.83,.45)*pow(grain,110.)*pow(max(0.,dot(reflect(normalize(D),normal),sun)),6.)*.65;
  base*=1.+clamp(churn,-.4,.12);
  gl_FragColor=vec4(mist(base,D),1.);
@@ -199,12 +212,12 @@ void main(){
  if(h<-.19)discard;
  float rim=pow(1.-abs(dot(N,V)),3.);
  float inside=smoothstep(.3,1.,radial);
- float lighting=max(.0,dot(N,sun)*.78+.22);
+ float lighting=max(.0,dot(N,sun)*.82+.18);
  vec3 albedo=c*vec3(1.35,.78,.4);
- if(teeth)albedo=mix(albedo,vec3(.82,.49,.23),.4);
+ if(teeth)albedo=mix(albedo,vec3(.99,.71,.37),.52);
  else albedo=mix(albedo,vec3(.74,.37,.12),.54*smoothstep(.43,1.,N.y)*noise2(P.xz*11.));
- vec3 outCol=albedo*(.26+lighting*2.3+.13*max(dot(N,V),0.))*(.045+.955*inside);
- outCol+=vec3(1.,.52,.17)*rim*(.16+lighting)*inside*(teeth?.07:1.);
+ vec3 outCol=albedo*(.25+lighting*2.8+.16*max(dot(N,V),0.))*(.014+.986*inside);
+ outCol+=vec3(1.,.52,.17)*rim*(.13+lighting*1.4)*inside*(teeth?.07:1.);
  outCol+=vec3(.52,.26,.12)*pow(max(0.,dot(reflect(-sun,N),V)),22.)*(1.-inside);
  outCol*=smoothstep(-.3,.24,h);gl_FragColor=vec4(mix(outCol,mist(outCol,P-uCam),.16+.52*inside),1.);
 ` +
@@ -276,6 +289,61 @@ function particles(root, U, lite) {
       )
     }
   }
+  // Soft, backlit puffs drift downwind, spreading as their velocity falls.
+  const count = lite ? 92 : 160
+  const centers = new Float32Array(count * 3),
+    motion = new Float32Array(count * 3)
+  const info = new Float32Array(count * 4)
+  const plume = points(
+    centers,
+    `uniform float screenH; attribute vec4 info; varying vec3 puff;
+    void main(){
+      vec4 eye=modelViewMatrix*vec4(position,1.);
+      gl_Position=projectionMatrix*eye;
+      float age=info.x;
+      float radius=info.y*(.34+age);
+      gl_PointSize=clamp(radius*screenH*projectionMatrix[1][1]/max(.1,-eye.z),1.,440.);
+      puff=vec3(info.z,info.w*smoothstep(.0,.095,age)*(1.-smoothstep(.11,1.,age)),age);
+    }`,
+    `varying vec3 puff;void main(){
+      vec2 uv=gl_PointCoord-.5;
+      float d=length(uv);
+      if(puff.y<.001||d>.5)discard;
+      float billow=cloud(uv*5.+puff.x*17.+vec2(-puff.z,0.));
+      float density=(1.-smoothstep(.08,.50,d+.22*(.5-billow)))*puff.y;
+      gl_FragColor=vec4(mix(vec3(.46,.135,.046),vec3(1.85,.91,.29),clamp(.5-uv.x*.6-uv.y+.62*(billow-.5),0.,1.)),density);
+    `,
+  )
+  plume.geometry.setAttribute('info', new T.BufferAttribute(info, 4))
+  let cursor = 0,
+    accumulated = 0
+  function puff(x, y, z, vx, vy, vz, scale, strength) {
+    const k = cursor++ % count
+    centers.set([x, y, z], 3 * k)
+    motion.set([vx, vy, vz], 3 * k)
+    info.set([0.001, scale, rand(), strength], 4 * k)
+  }
+  function wake(p, dt, strength, burst = false) {
+    accumulated += dt * (lite ? 29 : 47) * strength
+    while (accumulated >= 1) {
+      accumulated--
+      const a = rand() * 2 * PI,
+        dx = cos(a),
+        dz = sin(a)
+      const speed = burst ? 0.8 + rand() * 2.15 : 0.45 + rand() * 0.72
+      const gap = burst ? 0.78 : 0.33
+      puff(
+        p.x + dx * gap,
+        p.y + 0.18 + rand() * (burst ? 0.25 : 0.42),
+        p.z + dz * gap,
+        dx * speed,
+        (0.15 + rand()) * (burst ? 1.55 : 0.57),
+        dz * speed,
+        (0.59 + rand() * 0.52) * (burst ? 1.26 : 1),
+        burst ? 0.44 : 0.36,
+      )
+    }
+  }
   const seeds = Float32Array.from({ length: (lite ? 380 : 1100) * 3 }, rand)
   points(
     seeds,
@@ -298,6 +366,7 @@ function particles(root, U, lite) {
   return {
     emit,
     burst,
+    wake,
     spill(dt, rate) {
       for (let i = 0; i < dt * rate * 120; i++)
         emit(rand() - 0.5, -U.ph.value * 0.5, 0.014, rand() * 0.18, -rand() * 0.25, rand() * 0.26, 0.6)
@@ -307,6 +376,21 @@ function particles(root, U, lite) {
         emit(rand() * 2 - 1, rand() * 1.8 - 0.5, -rand() * 2.6, 0.8 + rand(), rand(), 3 * rand(), 0.84)
     },
     update(dt) {
+      for (let k = 0; k < count; k++) {
+        const i = k * 3,
+          j = k * 4
+        if (info[j + 3] === 0) continue
+        info[j] += dt * (0.47 + 0.28 * info[j + 2])
+        if (info[j] >= 1) {
+          info[j + 3] = 0
+          continue
+        }
+        motion[i] += (0.57 - motion[i]) * dt * 0.85
+        motion[i + 1] *= 1 - dt * 1.8
+        motion[i + 2] *= 1 - dt * 0.94
+        for (let a = 0; a < 3; a++) centers[i + a] += motion[i + a] * dt
+      }
+      for (const a of Object.values(plume.geometry.attributes)) a.needsUpdate = true
       for (let k = 0, i = 0; k < cap; k++, i += 3) {
         if (life[k] <= 0) continue
         life[k] -= dt
@@ -404,7 +488,8 @@ function creature(root, U, source, sand, lite) {
     const t = new V()
     for (let i = 0; i < 40; i++) {
       t.subVectors(spine[Math.max(i - 1, 0)], spine[Math.min(i + 1, 39)]).normalize()
-      X[i].crossVectors(up, t)
+      if (plan && i < 9) X[i].set(1, 0, 0).addScaledVector(t, -t.x)
+      else X[i].crossVectors(up, t)
       X[i].x += 0.001
       X[i].normalize()
       Y[i].crossVectors(t, X[i]).normalize()
@@ -435,7 +520,8 @@ function creature(root, U, source, sand, lite) {
       base = groundAt(stop.x, stop.z)
     const tr = U.uTr.value
     model.visible = loaded && age >= 0 && age < 12.8
-    U.castPower.value = q
+    U.breakout.value = smoothstep(age, 0, 0.68)
+    U.castPower.value = smoothstep(q, 0, 0.6)
     for (let i = 0; i < 40; i++) {
       const u = (i * 24.878 * R) / 39,
         p = path(d - u, spine[i])
@@ -447,21 +533,30 @@ function creature(root, U, source, sand, lite) {
         let a = arc / rho
         p.y = base + rho * sin(a) - 0.2 * R
         p.z = stop.z + rho * (1 - cos(a))
-        p.x += 0.034 * sin(time * 1.6) * q * (1 - u / rear)
+        const sway = q * smoothstep(arc, 0, rear)
+        p.x += 0.125 * sin(age * 1.34 + 0.27) * sway
+        p.y += 0.069 * sin(age * 2.22) * sway
+        p.z += 0.175 * cos(age * 1.61) * sway - 0.09 * sin(age * 1.14) * q * arc
       } else {
         let lift = smoothstep(d - u, appD + 1, stopD) * (1 - sink)
         p.y = h + R * (-1.3 + 0.85 * lift) + 0.25 * R * lift * smoothstep(arc, -1.3, 0)
         if (age > 0) p.z += rear * q * (1 - smoothstep(u, rear, rear + 4))
       }
       if (age >= 8.4) p.y -= sink * 0.38
-      const kind = age < 0 ? -2 : age < 12.8 ? -1 : age - 12.8
-      tr[i].set(p.x, z0, age < 0 ? R * (0.42 + 0.57 * exp(-u * 0.3)) * smoothstep(elapsed, 0, 0.7) : R, kind)
+      const kind = age < 0.68 ? -2 : age < 12.8 ? -1 : age - 12.8
+      tr[i].set(
+        p.x,
+        z0,
+        age < 0.68 ? R * (0.42 + 0.57 * exp(-u * 0.3)) * smoothstep(elapsed, 0, 0.7) : R,
+        kind,
+      )
     }
     frames()
     const front = spine[0],
       rand = Math.random
     if (age < 0) {
       let a = path(d + lead, new V())
+      sand.wake(a, dt, smoothstep(elapsed, 0, 0.55))
       for (let j = 0; j < (lite ? 220 : 620) * dt; j++)
         sand.emit(
           a.x + rand() * 0.52 - 0.26,
@@ -472,6 +567,12 @@ function creature(root, U, source, sand, lite) {
           rand() * 1.7 - 0.85,
         )
     } else if (age < 12.4) {
+      sand.wake(
+        new V(stop.x, base, stop.z + 0.56 * q),
+        dt,
+        age < 1.6 ? 1.92 : age < 3.6 ? 0.62 : age < 8.4 ? 0.14 : 0.69,
+        true,
+      )
       const amount = age < 3.6 ? 1 : age > 8.4 ? 0.72 : 0.12
       for (let j = 0; j < dt * (lite ? 430 : 1300) * amount; j++) {
         const a = rand() * PI * 2,
@@ -524,6 +625,8 @@ export function buildDesert(parent, { portal = false, ph = 4 / 3, lite = false, 
   for (const [k, value] of Object.entries({
     uTime: 0,
     uPx: 1,
+    screenH: 720,
+    breakout: 0,
     uW2L: new T.Matrix4(),
     uCam: new V(),
     sun: SUN,
@@ -617,8 +720,8 @@ export function buildDesert(parent, { portal = false, ph = 4 / 3, lite = false, 
    void main(){
     vec2 uv=position.xy;float t=uT-edge(uv),r=position.z;
     vec3 p=vec3((uv-.5)*vec2(1.,ph),.008);
-    p.x+=t*(.45+r*1.76);p.y+=t*(sin(r*67.+uv.x*17.)*.76+.43)-t*t*3.;p.z+=t*(.06+r);
-    rgba=vec4(texture2D(photo,uv).rgb+vec3(.13,.06,.018),step(.0,t)*(1.-smoothstep(.04,.34,t)));
+    p.x+=t*(.45+r*1.76+.32*sin(uv.y*31.+t*16.));p.y+=t*(sin(r*67.+uv.x*17.)*.76+.43)-t*t*3.;p.z+=t*(.06+r);
+    rgba=vec4(texture2D(photo,uv).rgb+vec3(.29,.125,.028),step(.0,t)*(1.-smoothstep(.04,.34,t)));
     gl_PointSize=(1.1+r*2.)*uPx;gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
    }`,
         fragmentShader: `varying vec4 rgba;void main(){if(rgba.a<.01)discard;gl_FragColor=rgba;
@@ -649,6 +752,7 @@ export function buildDesert(parent, { portal = false, ph = 4 / 3, lite = false, 
       camera.getWorldPosition(U.uCam.value).applyMatrix4(U.uW2L.value)
       sky.position.copy(U.uCam.value)
       U.uPx.value = renderer.getPixelRatio()
+      U.screenH.value = renderer.domElement.height
       U.uTime.value = t
       if (photo) {
         let k = start == null ? 0 : clamp((t - start) / 1.8, 0, 1)

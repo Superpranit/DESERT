@@ -5,7 +5,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
 import { loadWorm, buildDesert, groundAt } from './desert.js'
-import { sound, rumble, showBubble, placeBubble } from './overlay.js'
+import { sound, rumble, scatter, thoughtCue, showBubble, placeBubble } from './overlay.js'
 
 const $ = (s) => document.querySelector(s),
   V = T.Vector3,
@@ -59,7 +59,7 @@ const intro = () => {
 }
 $('#close').onclick = $('#home').onclick = intro
 $('#preview').onclick = () => start(true, true)
-$('#camera').onclick = () => start(false, true)
+if (!pack) $('#camera').onclick = () => start(false, true)
 $('#sound').onclick = () => sound(true)
 $('#fallback').onclick = () => {
   if (pack) location.reload()
@@ -108,7 +108,7 @@ function gradePass() {
  col*=.92+.14*smoothstep(.15,.68,l);
  col*=1.-.33*smoothstep(.18,.73,distance(v,vec2(.5)));
  float grain=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))+time*.41));
- col+=(grain-.5)*(.025+.08*min(1.,l));
+ col+=(grain-.5)*(.018+.043*min(1.,l));
  gl_FragColor=vec4(mix(max(col,0.),vec3(2.8,1.72,.64),flash),1.);
  }`,
   })
@@ -141,17 +141,26 @@ function makeFilm() {
   for (let z = -6.5; z >= -10.5; z -= 0.1) cruise.y = Math.max(cruise.y, groundAt(0, z) + 0.85)
   world.onEvent((event, late) => {
     root.dataset.event = event
-    if (event === 'rumble') rumble(9, 0.25)
+    if (event === 'rumble') {
+      rumble(9, 0.25)
+      scatter(8.8, 205, 730, 0.21, -0.91, 0.19)
+    }
     if (event === 'emerge') {
       rumble(4, 0.38, true)
+      scatter(3.1, 310, 112, 0.62)
+      scatter(3.8, 3900, 630, 0.116, -0.3, 0.58)
       buzz([130, 80, 220])
     }
     if (event === 'think') {
       showBubble(true)
+      thoughtCue()
       buzz(70)
     }
     if (event === 'unthink') showBubble(false)
-    if (event === 'dive') rumble(4, 0.27)
+    if (event === 'dive') {
+      rumble(4, 0.27)
+      scatter(4.5, 2250, 245, 0.16, 0.2, -0.3)
+    }
     if (event === 'gone') gone = world.U.uTime.value - late
   })
   function begin(pose, t) {
@@ -166,6 +175,7 @@ function makeFilm() {
     ])
     state('flight')
     world.gust()
+    scatter(5.1, 140, 510, 0.23)
     cinema.style.opacity = '1'
     cinema.hidden = false
     track.querySelector('canvas').style.visibility = 'hidden'
@@ -181,6 +191,16 @@ function makeFilm() {
     c.position.copy(flight.getPoint(f))
     c.quaternion.copy(from.quat).slerp(new T.Quaternion(), f)
     c.fov = lerp(from.fov, innerWidth / innerHeight < 0.88 ? 66 : 54, f)
+    if (!reduced) {
+      const beat = age - duration * 0.72 - (22 + Math.PI * 1.5) / 3.4
+      const push = smoothstep(beat, -2.5, 5.7) * (1 - smoothstep(beat, 8, 12.4))
+      const kick = smoothstep(beat, 0.15, 0.48) * (1 - smoothstep(beat, 0.48, 1.85))
+      c.position.z -= 0.36 * push
+      c.position.x +=
+        0.19 * Math.sin(age * 0.68) * smoothstep(k, 0.41, 1) + 0.014 * kick * Math.sin(beat * 31)
+      c.position.y += 0.018 * kick * Math.sin(beat * 37)
+      c.fov -= (c.aspect > 0.95 ? 3.5 : 1.4) * push
+    }
     c.updateProjectionMatrix()
     if (!crossed && c.position.z < -0.02) {
       crossed = true
@@ -228,7 +248,7 @@ function makeFilm() {
     }
     if (crossed) {
       grade.uniforms.time.value = t
-      grade.uniforms.flash.value = 0.85 * (1 - smoothstep(t - crossTime, 0, 0.9))
+      grade.uniforms.flash.value = 0.54 * (1 - smoothstep(t - crossTime, 0, 0.69))
       composer.render(dt)
     } else r.render(s, c)
     if (gone != null && t - gone > 0.9) {
@@ -278,6 +298,7 @@ function printSequence() {
       printWorld.dissolve(first + 0.6)
       buzz(38)
       rumble(2, 0.1)
+      scatter(2.4, 3800, 1050, 0.114, -0.75, 0.85)
     }
     if (age >= 1.2) printWorld.spill(dt, lite ? 2 : 4)
     if (age >= 2.8) {
@@ -325,6 +346,9 @@ function tick(t) {
         Number(params.get('dist')) ||
         (Math.max(ph, 1 / camera.aspect) * 0.615) / Math.tan((camera.fov * Math.PI) / 360)
       camera.position.z = dist * (1 - 0.125 * smoothstep(t, 0, 3.6))
+      const edge = innerHeight / (2 * camera.position.z * Math.tan((camera.fov * Math.PI) / 360))
+      track.style.setProperty('--pw', edge + 'px')
+      track.style.setProperty('--ph', edge * ph + 'px')
       camera.updateMatrixWorld()
       tracking = t >= 0.8
     }
@@ -370,7 +394,7 @@ function playFilm(gesture) {
   video.controls = true
   video.muted = !gesture
   video.style.cssText = 'width:100%;height:100%;object-fit:contain;background:#100905'
-  video.src = 'encounter.mp4'
+  video.src = pack ? 'site/encounter.mp4' : 'encounter.mp4'
   track.replaceChildren(video)
   $('#sound').hidden = true
   $('#loading').hidden = true
@@ -401,7 +425,7 @@ async function start(isPreview, gesture = false) {
   preview = isPreview || !!pack
   $('#intro').hidden = true
   ar.hidden = false
-  if (preview && !pack && (params.has('video') || !document.createElement('canvas').getContext('webgl2'))) {
+  if (preview && (params.has('video') || !document.createElement('canvas').getContext('webgl2'))) {
     playFilm(gesture)
     return
   }
@@ -428,7 +452,7 @@ async function start(isPreview, gesture = false) {
       renderer = makeRenderer()
       track.append(renderer.domElement)
       camera = new T.PerspectiveCamera(48, innerWidth / innerHeight, 0.012, 180)
-      track.style.background = 'radial-gradient(ellipse at 40% 24%,#c0b3a1,#8a8378 54%,#464038)'
+      track.style.background = 'radial-gradient(ellipse at 42% 27%,#9c7046,#432a1b 49%,#170d08 95%)'
     } else {
       const { MindARThree } = await import('mindar-image-three')
       mind = new MindARThree({
@@ -479,7 +503,7 @@ async function start(isPreview, gesture = false) {
     })
     await reset()
   } catch (e) {
-    if (preview && !pack) {
+    if (preview) {
       renderer?.setAnimationLoop(null)
       playFilm(false)
     } else fail(e)

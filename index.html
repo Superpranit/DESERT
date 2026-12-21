@@ -18,7 +18,7 @@ else if(!qs.has('home')&&((isSecureContext&&matchMedia('(pointer:coarse)').match
 #intro,#ar,#track,#cinema,#scan,#loading,#error,#think,.bars{position:fixed;inset:0}
 #intro{background:#1c0f09;display:flex;align-items:center;isolation:isolate;overflow:hidden}
 #intro:after,#intro:before{content:"";position:absolute;inset:0;z-index:-1}
-#intro:before{background:url(target.jpg) right 49% / 65% auto no-repeat;mask-image:linear-gradient(90deg,transparent 35%,black 65%)}
+#intro:before{background:url(cover.webp) right 49% / 65% auto no-repeat;mask-image:linear-gradient(90deg,transparent 35%,black 65%)}
 #intro:after{background:linear-gradient(90deg,#11090480,transparent 90%),linear-gradient(#16090455,transparent 37%,#13070455 85%,#130704c9)}
 main{margin:0 7vw;max-width:87vw}h1{font:400 clamp(58px,8.05vw,152px)/.98 Marcellus,serif;letter-spacing:-.055em;text-transform:uppercase;margin:.35em 0 .31em -.046em}
 .kicker,footer,.small{font:500 12px Manrope,sans-serif;text-transform:uppercase;letter-spacing:.28em;color:#efbc7e}
@@ -61,11 +61,12 @@ footer svg{width:40px}
 }
 @media(max-height:590px){footer,main p{display:none}h1{font-size:12vh}#intro{align-items:center;padding-bottom:0}}
 @media(prefers-reduced-motion:reduce){.rays,.rays g{display:none}.cloud,.dot,.words,.sfx{animation:none}}
+#track[style*="--pw"]:before{content:"";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:var(--pw);height:var(--ph);box-shadow:0 2px 3px #19090499,10px 19px 30px #15050177,0 0 1px 1px #ffe8be4a;pointer-events:none;z-index:-1}
 </style>
 </head><body>
 <div id="intro"><main>
-<div class="kicker">An augmented reality encounter</div><h1>Sand<br>Leviathan</h1>
-<p>Scan the poster. It blows away as sand and you fly into the desert behind it. Something moves under the dunes, turns, and comes for you.</p>
+<div class="kicker">An AR encounter for Vardaan</div><h1>Sand<br>Leviathan</h1>
+<p>Point your camera at the poster. Watch the sand. Something beneath it is coming closer.</p>
 <div class="actions"><button id="preview" class="btn primary"><svg viewBox="0 0 18 18" width="16" fill="currentColor"><path d="M4 1.5 17 9 4 16.5Z"/></svg>Watch preview</button>
 <button id="camera" class="btn"><svg width="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5M7 18H2v-5"/><circle cx="10" cy="10" r="4"/></svg>Start camera</button></div>
 </main><footer><svg viewBox="0 0 50 26" fill="none" stroke="currentColor"><path d="M0 22q16-11 31-5t19 1M3 25q10-7 21-5m7-3q11-7 18-4"/><path d="M14 14a10 10 0 0 1 20-1"/></svg><span>Headphones recommended</span></footer></div>

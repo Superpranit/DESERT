@@ -1,6 +1,6 @@
 // Two flat caption boxes, stepped like a comic page. They pop in one after the other.
 const think = document.querySelector('#think')
-think.innerHTML = `<div class="cloud"><p class="cap one">Karm karo,<br>Vardaan.</p><p class="cap two">Fal ki chinta<br>mat karo!</p></div>`
+think.innerHTML = `<div class="cloud"><svg class="tail" viewBox="0 0 320 200" aria-hidden="true"><path/></svg><p class="cap one">Karm karo,<br>Vardaan.</p><p class="cap two">Fal ki chinta<br>mat karo!</p></div>`
 let hideTimer
 export function showBubble(visible) {
   clearTimeout(hideTimer)
@@ -28,6 +28,16 @@ export function placeBubble(pt) {
     top: cy - h / 2 + 'px',
     width: w + 'px',
   })
+  // a long tail drops from the lower box and bends to the worm's lip
+  const r = vertical ? 0.27 : 0.36,
+    tx = ((x + (cx - x) * r - (cx - w / 2)) * 320) / w,
+    ty = Math.max(vertical ? 0 : 232, ((y + (cy - y) * r - (cy - h / 2)) * 320) / w),
+    a = vertical ? 150 : 104,
+    b = a + (vertical ? 34 : 38),
+    my = 180 + (ty - 180) * 0.62
+  think
+    .querySelector('.tail path')
+    .setAttribute('d', `M${a} 178 Q${a + 3} ${my} ${tx} ${ty} Q${b - 3} ${my + 8} ${b} 178Z`)
 }
 let ctx,
   master,

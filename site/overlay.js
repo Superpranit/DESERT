@@ -82,6 +82,15 @@ export function sound(toggle = false) {
   wind.connect(filter).connect(gain).connect(master)
   gain.gain.value = 0
   gain.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 2)
+  const breath = ctx.createOscillator(),
+    sway = ctx.createGain(),
+    sigh = ctx.createGain()
+  breath.frequency.value = 0.097
+  sway.gain.value = 150
+  sigh.gain.value = 0.035
+  breath.connect(sway).connect(filter.frequency)
+  breath.connect(sigh).connect(gain.gain)
+  breath.start()
   wind.start()
   ctx.onstatechange = () =>
     (document.querySelector('#sound').textContent =

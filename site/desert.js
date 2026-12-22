@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
+import { sandBed } from './sand.js?v=25'
 
 const V = T.Vector3,
   { sin, cos, exp, abs, floor, PI } = Math,
@@ -36,13 +37,32 @@ function duneHeight(x, z) {
 }
 function init() {
   if (tex) return
-  const data = new Uint16Array(N * N)
+  const data = new Uint16Array(N * N * 4),
+    s = 160 / (N - 1),
+    half = T.DataUtils.toHalfFloat
+  for (let j = 0, k = 0; j < N; j++)
+    for (let i = 0; i < N; i++, k++) H[k] = duneHeight(s * i - 80, s * j - 125)
+  const at = (i, j) => H[clamp(j, 0, N - 1) * N + clamp(i, 0, N - 1)]
+  const flat = Math.hypot(SUN.x, SUN.z),
+    sx = SUN.x / flat / s,
+    sz = SUN.z / flat / s,
+    climb = SUN.y / flat
   for (let j = 0, k = 0; j < N; j++)
     for (let i = 0; i < N; i++, k++) {
-      H[k] = duneHeight((160 * i) / (N - 1) - 80, (160 * j) / (N - 1) - 125)
-      data[k] = T.DataUtils.toHalfFloat(H[k])
+      const gx = (2 * (at(i + 1, j) - at(i - 1, j)) + at(i + 1, j - 1) - at(i - 1, j - 1) + at(i + 1, j + 1) - at(i - 1, j + 1)) / (8 * s),
+        gz = (2 * (at(i, j + 1) - at(i, j - 1)) + at(i - 1, j + 1) - at(i - 1, j - 1) + at(i + 1, j + 1) - at(i + 1, j - 1)) / (8 * s)
+      // walk toward the sun; shadows soften with distance
+      let block = 0
+      for (let d = 0.5; d < 34; d *= 1.2) {
+        const over = at(Math.round(i + sx * d), Math.round(j + sz * d)) - H[k] - climb * d
+        block = Math.max(block, 0.5 + over / (0.12 + d * 0.05))
+      }
+      data[k * 4] = half(H[k])
+      data[k * 4 + 1] = half(gx)
+      data[k * 4 + 2] = half(gz)
+      data[k * 4 + 3] = half(smoothstep(block, 0, 1))
     }
-  tex = new T.DataTexture(data, N, N, T.RedFormat, T.HalfFloatType)
+  tex = new T.DataTexture(data, N, N, T.RGBAFormat, T.HalfFloatType)
   tex.minFilter = tex.magFilter = T.LinearFilter
   tex.needsUpdate = true
 }
@@ -68,11 +88,27 @@ export async function loadWorm(url = 'sandworm.glb') {
   }
 }
 const shared = `
-uniform float uTime,uPortal,uPx;
+uniform float uTime,uPortal,uPx,uGust;
+uniform vec4 bedBox,uShock;
+uniform sampler2D bed;
 uniform mat4 uW2L;
 uniform vec3 uCam,sun;
 uniform sampler2D heights;
-float ground(vec2 p){return texture2D(heights,((p+vec2(80.,125.))*511./160.+.5)/512.).r;}
+vec4 dune(vec2 p){return texture2D(heights,((p+vec2(80.,125.))*511./160.+.5)/512.);}
+float ground(vec2 p){return dune(p).r;}
+// x: sand moved by the simulation, y: how freshly it was disturbed
+vec2 moved(vec2 p){
+ vec2 u=(p-bedBox.xy)*bedBox.zw;
+ if(u.x<.004||u.y<.004||u.x>.996||u.y>.996)return vec2(0.);
+ return texture2D(bed,u).rg;
+}
+// The jolt when the ground breaks: one low ring rolling outward. Returns height and slope.
+vec3 jolt(vec2 p){
+ if(uShock.w<=0.)return vec3(0.);
+ vec2 v=p-uShock.xy;float r=length(v)+.001,front=r-uShock.z*5.2-.7;
+ float h=uShock.w*exp(-front*front*3.4)/(1.+r*.23);
+ return vec3(h,v/r*h*-6.8*front);
+}
 float rnd(vec2 p){vec3 a=fract(vec3(p.xyx)*vec3(.1031,.103,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 float noise2(vec2 p){
  vec2 f=fract(p),i=floor(p);f=f*f*(3.-2.*f);
@@ -103,8 +139,13 @@ vec3 skyCol(vec3 d){
  return col;
 }
 vec3 mist(vec3 col,vec3 delta){
- float d=length(delta);
- return mix(col,skyCol(normalize(delta)),max(1.-exp(-.017*max(0.,d-3.)),smoothstep(46.,82.,d)));
+ float d=length(delta);vec3 dir=delta/max(d,.001);
+ float low=exp(-max(0.,uCam.y+delta.y*.6+1.25)*.62);
+ float thick=.0125+low*(.0105+.012*uGust);
+ float f=max(1.-exp(-thick*max(0.,d-3.)),smoothstep(46.,82.,d));
+ vec3 air=skyCol(normalize(vec3(dir.x,max(dir.y,.012),dir.z)));
+ air+=vec3(.42,.17,.04)*pow(max(0.,dot(dir,sun)),9.)*low;
+ return mix(col,air,f);
 }
 `
 const finish = `
@@ -114,66 +155,75 @@ const finish = `
 const terrainVS =
   shared +
   `
-uniform vec4 uTr[40]; uniform bool activeTrail;uniform float breakout;
-varying vec3 P,n;varying float churn;
-float trail(vec2 p){
- if(!activeTrail||p.x < -35.||p.x>5.||p.y< -29.||p.y> -7.)return 0.;
- float mound=0.,cut=0.;
- for(int i=0;i<40;i++){
-  vec4 t=uTr[i];vec2 v=p-t.xy;float ds=dot(v,v);
-  if(ds>25.||t.z<.01)continue;
-  float e=sqrt(ds)/t.z;
-  if(t.w< -1.5)mound=max(mound,t.z*exp(-e*e*.65)*(1.-breakout));
-  else{
-   float fade=exp(-max(0.,t.w)*.34);
-   cut=max(cut,.27*fade*exp(-e*e*1.35));
-   mound=max(mound,.135*fade*exp(-pow(abs(e-1.32),2.)*3.));
-  }
- }
- return mound-cut;
-}
+varying vec3 P;
 void main(){
  // Allocate triangles to the near basin and leave the far horizon coarse.
- vec2 p=position.xz+vec2(0.,14.),ex=vec2(.095,0.);
+ vec2 p=position.xz+vec2(0.,14.);
  vec2 q=abs(p)/vec2(80.,p.y<0.?111.:49.);
  p=p*(.19+.81*q*q)-vec2(0.,14.);
- churn=trail(p);float h=ground(p)+churn;
- P=vec3(p.x,h,p.y);
- n=normalize(vec3(ground(p-ex)-ground(p+ex)+2.*(churn-trail(p+ex)),.19,ground(p-ex.yx)-ground(p+ex.yx)+2.*(churn-trail(p+ex.yx))));
+ P=vec3(p.x,ground(p)+moved(p).x+jolt(p).x,p.y);
  gl_Position=projectionMatrix*modelViewMatrix*vec4(P,1.);
 }`
 const terrainFS =
   shared +
   `
-varying vec3 P,n; varying float churn;
+varying vec3 P;
 uniform vec3 shadowPts[12]; uniform float castPower;
 void main(){
  if(uPortal>.5&&P.z>-.01)discard;
- vec3 D=P-uCam;float d=length(D);
+ vec3 D=P-uCam;float d=length(D);vec3 view=D/d;
+ vec4 rest=dune(P.xz);vec2 mv=moved(P.xz);
+ vec2 e=vec2(.075,0.);
+ vec2 dug=vec2(moved(P.xz+e).x-moved(P.xz-e).x,moved(P.xz+e.yx).x-moved(P.xz-e.yx).x)/.15;
+ vec2 slope=rest.gb+dug+jolt(P.xz).yz;
+ float steep=length(slope),fresh=smoothstep(.02,.62,mv.y+.10*(cloud(P.xz*2.3)-.5));
+
+ // Wind ripples: gentle windward side, sharp lee side. They wander, merge, and cannot survive on slip faces or fresh sand.
  float drift=cloud(P.xz*.65);
- float w=P.x*31.+P.z*14.+drift*18.+1.45*sin(P.z*4.7+P.x*1.6)+2.4*sin(P.x*4.2+P.z*2.1);
- w+=1.35*noise2(P.xz*2.8);
- float ripple=sin(w+.55*sin(w))*(1.-smoothstep(.2,3.,fwidth(w)));
- float grain=rnd(floor(P.xz*270.));
- vec3 normal=normalize(n+vec3(.069,0.,.034)*ripple*(.16+1.2*drift)*(1.-smoothstep(.02,.48,abs(churn))));
- float diffuse=smoothstep(-.18,.57,dot(normal,sun));
+ float w=P.x*31.+P.z*14.+drift*18.+1.45*sin(P.z*4.7+P.x*1.6)+2.4*sin(P.x*4.2+P.z*2.1)+1.35*noise2(P.xz*2.8);
+ float px=fwidth(w);
+ float keep=(1.-smoothstep(.5,2.6,px))*(1.-fresh)*(1.-smoothstep(.34,.62,steep))*(.22+1.15*drift);
+ float ripple=sin(w+.62*sin(w));
+ float w2=P.x*5.1+P.z*1.9+drift*7.+noise2(P.xz*.9)*3.;
+ float swell=sin(w2+.5*sin(w2))*(1.-smoothstep(.6,2.6,fwidth(w2)))*(1.-fresh);
+ slope+=vec2(.078,.036)*ripple*keep+vec2(.05,.02)*swell;
+ // Fresh sand is clumped and pitted, and its surface crazes as it is pushed up.
+ float near=1.-smoothstep(4.,17.,d);
+ float grit=noise2(P.xz*23.)-.5,clump=noise2(P.xz*8.5+3.)-.5;
+ float web=abs(noise2(P.xz*vec2(2.7,3.4)+drift*2.)-.5);
+ float crack=(1.-smoothstep(.0,.045,web))*fresh*smoothstep(.10,.42,mv.x)*near;
+ float foot=fwidth(P.x)+fwidth(P.z);
+ slope+=vec2(grit*.24,(noise2(P.zx*21.+9.)-.5)*.24)*fresh*(1.-smoothstep(.012,.05,foot))
+       +vec2(clump*.13,(noise2(P.zx*7.3+4.)-.5)*.13)*fresh*(1.-smoothstep(.03,.13,foot));
+ vec3 N=normalize(vec3(-slope.x,1.,-slope.y));
+
+ // Low sun: warm raking light, long soft shadows, cool violet bounce in the hollows.
  float shade=0.;
  if(castPower>0.)for(int i=0;i<12;i++){
   vec3 v=shadowPts[i]-P;
   vec2 delta=v.xz-sun.xz*max(0.,v.y)*2.;
   shade=max(shade,exp(-dot(delta,delta)*1.1)*smoothstep(-.85,0.,v.y));
  }
- float ridge=.0;
- for(int i=1;i<=6;i++){
-  float t=float(i)*1.36;
-  ridge=max(ridge,ground(P.xz+sun.xz*t)-P.y-t*.19);
- }
- diffuse*=1.-.83*smoothstep(.0,.5,ridge);
- vec3 base=mix(vec3(.042,.008,.005),vec3(1.27,.43,.104),diffuse);
- base*=.82+.27*drift+.058*ripple+.11*grain;
- base*=1.-.83*shade*castPower;
- base+=vec3(1.,.83,.45)*pow(grain,110.)*pow(max(0.,dot(reflect(normalize(D),normal),sun)),6.)*.65;
- base*=1.+clamp(churn,-.4,.12);
+ float lit=smoothstep(-.10,.52,dot(N,sun))*(1.-.9*rest.a)*(1.-.86*shade*castPower);
+ float hollow=clamp(1.+mv.x*1.15,.32,1.)*(1.-.72*crack);
+ vec3 tone=mix(vec3(1.,.34,.082),vec3(1.12,.47,.15),drift);
+ tone=mix(tone,vec3(.80,.255,.066),fresh*.62);
+ vec3 base=tone*(vec3(.036,.017,.026)+vec3(.05,.022,.012)*N.y+vec3(1.24,1.02,.93)*lit)*hollow;
+ float cellSize=foot;
+ float grain=rnd(floor(P.xz*190.));
+ base*=1.+(grain-.5)*.24*(1.-smoothstep(.006,.03,cellSize))+.05*ripple*keep;
+ // Sand lets a little light through: grazing slopes glow toward the sun.
+ float toSun=pow(max(0.,dot(view,sun)),6.);
+ base+=vec3(1.,.42,.10)*toSun*pow(1.-max(0.,dot(N,-view)),3.)*(.25+lit)*.55;
+ // Quartz: each grain is a tiny mirror with its own tilt, so they wink as you move.
+ vec2 id=floor(P.xz*150.),in_=fract(P.xz*150.)-.5;
+ vec3 facet=normalize(vec3(rnd(id)-.5,.62,rnd(id+17.3)-.5)+N*.45);
+ float wink=pow(max(0.,dot(facet,normalize(sun-view))),220.)*step(.8,rnd(id+5.1))*(1.-smoothstep(.10,.34,length(in_+.3*vec2(rnd(id+2.)-.5,rnd(id+8.)-.5))));
+ base+=vec3(2.6,1.75,.85)*wink*(.15+lit)*(1.-smoothstep(.002,.012,cellSize));
+ // Sheets of loose sand skating over the surface with each gust.
+ vec2 run=vec2(P.x*.42-uTime*1.55,P.z*2.3-P.x*.35+uTime*.22);
+ float sheet=smoothstep(.50,.80,cloud(run)+.22*noise2(run*vec2(3.1,5.)-uTime*.8)-.08);
+ base+=vec3(1.15,.55,.175)*sheet*(.10+.38*uGust)*(.30+.7*lit)*smoothstep(1.4,5.,d);
  gl_FragColor=vec4(mist(base,D),1.);
 ` +
   finish +
@@ -208,8 +258,8 @@ void main(){
   N=normalize(N*m.z+.76*(m.x*X+m.y*Y)*inversesqrt(max(1e-10,max(dot(X,X),dot(Y,Y)))));
   c*=texture2D(skin,tex).rgb;
  }
- float h=P.y-ground(P.xz);
- if(h<-.19)discard;
+ float h=P.y-ground(P.xz)-moved(P.xz).x;
+ if(h<-.12)discard;
  float rim=pow(1.-abs(dot(N,V)),3.);
  float inside=smoothstep(.3,1.,radial);
  float lighting=max(.0,dot(N,sun)*.82+.18);
@@ -225,12 +275,15 @@ void main(){
   '}'
 
 // CPU particles share the height field with the displaced mesh.
-function particles(root, U, lite) {
-  const cap = lite ? 1600 : 5400,
+function particles(root, U, bed, lite) {
+  const surface = (x, z) => groundAt(x, z) + bed.at(x, z)
+  const cap = lite ? 2600 : 8200,
     rand = Math.random
   const pos = new Float32Array(cap * 3),
     vel = new Float32Array(cap * 3),
-    life = new Float32Array(cap)
+    life = new Float32Array(cap),
+    kind = Float32Array.from({ length: cap }, rand), // 0 is dust-fine, 1 is coarse
+    down = new Uint8Array(cap)
   let next = 0
   function points(p, vertexShader, fragmentShader) {
     const geom = new T.BufferGeometry()
@@ -251,23 +304,33 @@ function particles(root, U, lite) {
   }
   const grains = points(
     pos,
-    `attribute float life;varying float alpha;
+    `attribute float life,kind;attribute vec3 vel;varying float alpha,tone;varying vec3 run;
  void main(){
  vec4 v=modelViewMatrix*vec4(position,1.);
  gl_Position=projectionMatrix*v;
- alpha=min(1.,life*3.);
- gl_PointSize=clamp((1.+rnd(position.xz)*2.1)*uPx*2./max(.5,-v.z),1.,5.);
+ // falling sand reads as streaks, resting sand as dots
+ vec2 go=(modelViewMatrix*vec4(vel,0.)).xy;float speed=length(go);
+ float dot_=clamp((1.2+kind*1.9)*uPx*2.4/max(.5,-v.z),1.,5.);
+ float len=clamp(speed*uPx*7./max(.5,-v.z),0.,9.);
+ run=vec3(speed>.01?go/speed:vec2(0.,1.),dot_/(dot_+len));
+ alpha=min(1.,life*3.)*(.62+.38*kind);tone=.32+.68*fract(kind*7.3);
+ gl_PointSize=dot_+len;
  }`,
-    `varying float alpha; void main(){
- if(length(gl_PointCoord-.5)>.49||alpha<=0.)discard;
- gl_FragColor=vec4(vec3(1.,.53,.16)*(.23+rnd(gl_FragCoord.xy)),alpha*.94);
+    `varying float alpha,tone;varying vec3 run;void main(){
+ vec2 q=(gl_PointCoord-.5)*vec2(2.,-2.);
+ q=vec2(dot(q,vec2(run.y,-run.x))/run.z,dot(q,run.xy));
+ if(dot(q,q)>1.||alpha<=0.)discard;
+ gl_FragColor=vec4(vec3(1.28,.62,.19)*tone,alpha*(1.-.45*abs(q.y)));
  `,
   )
+  grains.geometry.setAttribute('kind', new T.BufferAttribute(kind, 1))
+  grains.geometry.setAttribute('vel', new T.BufferAttribute(vel, 3))
   grains.geometry.setAttribute('life', new T.BufferAttribute(life, 1))
   function emit(x, y, z, vx, vy, vz, l = 1.4) {
     let k = next++ % cap,
       i = k * 3
-    life[k] = l
+    life[k] = l * (1.25 - 0.4 * kind[k])
+    down[k] = 0
     pos[i] = x
     pos[i + 1] = y
     pos[i + 2] = z
@@ -276,7 +339,7 @@ function particles(root, U, lite) {
     vel[i + 2] = vz
   }
   function burst(p, power = 1) {
-    for (let j = 0; j < (lite ? 300 : 980) * power; j++) {
+    for (let j = 0; j < (lite ? 460 : 1500) * power; j++) {
       let a = rand() * PI * 2,
         s = rand() * power
       emit(
@@ -290,7 +353,7 @@ function particles(root, U, lite) {
     }
   }
   // Soft, backlit puffs drift downwind, spreading as their velocity falls.
-  const count = lite ? 92 : 160
+  const count = lite ? 110 : 230
   const centers = new Float32Array(count * 3),
     motion = new Float32Array(count * 3)
   const info = new Float32Array(count * 4)
@@ -309,9 +372,12 @@ function particles(root, U, lite) {
       vec2 uv=gl_PointCoord-.5;
       float d=length(uv);
       if(puff.y<.001||d>.5)discard;
-      float billow=cloud(uv*5.+puff.x*17.+vec2(-puff.z,0.));
-      float density=(1.-smoothstep(.08,.50,d+.22*(.5-billow)))*puff.y;
-      gl_FragColor=vec4(mix(vec3(.46,.135,.046),vec3(1.85,.91,.29),clamp(.5-uv.x*.6-uv.y+.62*(billow-.5),0.,1.)),density);
+      float turn=(puff.x-.5)*2.6*puff.z+puff.x*6.;
+      vec2 spin=mat2(cos(turn),sin(turn),-sin(turn),cos(turn))*uv;
+      float billow=cloud(spin*4.6+puff.x*17.+vec2(-puff.z*.7,0.));
+      billow+=.45*(cloud(spin*11.-puff.x*9.+puff.z)-.5);
+      float density=(1.-smoothstep(.06,.50,d+.34*(.55-billow)))*puff.y*smoothstep(.12,.52,billow+.22);
+      gl_FragColor=vec4(mix(vec3(.34,.105,.052),vec3(1.95,.97,.33),clamp(.46-uv.x*.75-uv.y*.95+1.05*(billow-.5),0.,1.)),density);
     `,
   )
   plume.geometry.setAttribute('info', new T.BufferAttribute(info, 4))
@@ -350,23 +416,52 @@ function particles(root, U, lite) {
     `varying float alpha,band;void main(){
  vec3 p=position;
  band=step(.65,p.y);
- p.x=mod(p.x*48.+uTime*(.24+p.y*.83),48.)-24.;
+ p.x=mod(p.x*48.+uTime*(.34+p.y*1.15),48.)-24.;
  p.z= -p.z*31.-.3;
  p.y=ground(p.xz)+mix(8.*p.y+.17*sin(uTime+p.x),.14+.17*sin(p.x+uTime),band);
  vec4 eye=modelViewMatrix*vec4(p,1.);
  gl_Position=projectionMatrix*eye;
  gl_PointSize=clamp(uPx*mix(26.,440.,band)/max(.2,-eye.z),1.,170.);
- alpha=mix(.32,.098,band)*smoothstep(.5,4.,-eye.z);
+ alpha=mix(.30,.055+.075*uGust,band)*smoothstep(.5,4.,-eye.z);
  }`,
     `varying float alpha,band;void main(){
  vec2 xy=(gl_PointCoord-.5)*vec2(1.,1.+band*6.);
  gl_FragColor=vec4(1.45,.84,.27,alpha*(1.-smoothstep(.0,.5,length(xy))));
  `,
   )
+  // Spindrift: find the real dune crests upwind and let the gusts tear plumes from them.
+  const crest = []
+  for (let z = -19; z > -66; z -= 1.3)
+    for (let x = -44; x < 44; x += 1.5) {
+      const jx = x + rand() * 1.4,
+        h = groundAt(jx, z)
+      if (h > -0.35 && h > groundAt(jx - 1.1, z) + 0.05 && h > groundAt(jx + 1.1, z) + 0.12)
+        crest.push([jx, h, z, rand()])
+    }
+  crest.sort((a, b) => a[3] - b[3]).length = Math.min(crest.length, lite ? 40 : 90)
+  if (crest.length) {
+    const plumes = points(
+      Float32Array.from(crest.flatMap((c) => c.slice(0, 3))),
+      `uniform float screenH;attribute float seed;varying vec3 q;void main(){
+   float age=fract(seed*7.+uTime*(.10+.05*seed));
+   vec3 p=position+vec3(age*(2.6+2.*uGust),.12+age*(.35+.5*seed),age*.5);
+   vec4 eye=modelViewMatrix*vec4(p,1.);gl_Position=projectionMatrix*eye;
+   gl_PointSize=clamp((1.1+age*3.2)*screenH*projectionMatrix[1][1]*.5/max(.5,-eye.z),1.,300.);
+   q=vec3(seed*31.,sin(3.1416*age)*(.07+.24*uGust)*exp(eye.z*.016),age);}`,
+      `varying vec3 q;void main(){
+   vec2 uv=gl_PointCoord-.5;uv.y=uv.y*2.5+uv.x*.35;
+   float wisp=cloud(vec2(uv.x*2.6-q.z*1.8,uv.y*5.)+q.x);
+   float a=(1.-smoothstep(.05,.5,length(uv)))*smoothstep(.30,.72,wisp)*q.y;
+   if(a<.004)discard;gl_FragColor=vec4(1.5,.72,.24,a);
+   `,
+    )
+    plumes.geometry.setAttribute('seed', new T.BufferAttribute(Float32Array.from(crest.map((c) => c[3])), 1))
+  }
   return {
     emit,
     burst,
     wake,
+    puff,
     spill(dt, rate) {
       for (let i = 0; i < dt * rate * 120; i++)
         emit(rand() - 0.5, -U.ph.value * 0.5, 0.014, rand() * 0.18, -rand() * 0.25, rand() * 0.26, 0.6)
@@ -385,38 +480,53 @@ function particles(root, U, lite) {
           info[j + 3] = 0
           continue
         }
-        motion[i] += (0.57 - motion[i]) * dt * 0.85
+        motion[i] += (0.35 + 0.95 * U.uGust.value - motion[i]) * dt * 0.85
         motion[i + 1] *= 1 - dt * 1.8
         motion[i + 2] *= 1 - dt * 0.94
         for (let a = 0; a < 3; a++) centers[i + a] += motion[i + a] * dt
       }
       for (const a of Object.values(plume.geometry.attributes)) a.needsUpdate = true
+      // Fine sand is carried by the wind, coarse sand falls through it. Landing grains slide downhill and join the bed.
+      const breeze = 0.35 + 1.25 * U.uGust.value,
+        reach = 0.12
       for (let k = 0, i = 0; k < cap; k++, i += 3) {
         if (life[k] <= 0) continue
         life[k] -= dt
-        vel[i] += (0.38 - vel[i]) * dt * 0.6
-        vel[i + 1] -= 5.5 * dt
-        vel[i + 2] *= 1 - 0.5 * dt
+        const drag = Math.min(1, dt * (2.5 - 2.05 * kind[k]))
+        vel[i] += (breeze - vel[i]) * drag
+        vel[i + 1] -= vel[i + 1] * drag + 7.2 * dt
+        vel[i + 2] += (0.12 - vel[i + 2]) * drag
         pos[i] += vel[i] * dt
         pos[i + 1] += vel[i + 1] * dt
         pos[i + 2] += vel[i + 2] * dt
-        let h = groundAt(pos[i], pos[i + 2])
-        if (pos[i + 1] < h) {
-          pos[i + 1] = h
-          vel[i + 1] *= -0.23
-          life[k] = Math.min(0.17, life[k])
-        }
+        const x = pos[i],
+          z = pos[i + 2],
+          h = surface(x, z)
+        if (pos[i + 1] > h) continue
+        pos[i + 1] = h + 0.006
+        const sx = (surface(x + reach, z) - surface(x - reach, z)) / (2 * reach),
+          sz = (surface(x, z + reach) - surface(x, z - reach)) / (2 * reach)
+        if (!down[k]) {
+          down[k] = 1
+          bed.add(x, z, lite ? 0.0001 : 0.00006)
+          vel[i + 1] = Math.abs(vel[i + 1]) * 0.16 * kind[k]
+          life[k] = Math.min(0.3 + 0.55 * kind[k], life[k])
+        } else vel[i + 1] = 0
+        const rub = Math.exp(-dt * 6)
+        vel[i] = vel[i] * rub - sx * 7.2 * dt
+        vel[i + 2] = vel[i + 2] * rub - sz * 7.2 * dt
       }
       for (let a of Object.values(grains.geometry.attributes)) a.needsUpdate = true
     },
   }
 }
 
-function creature(root, U, source, sand, lite) {
+function creature(root, U, source, sand, bed, lite) {
   const model = new T.Group()
   root.add(model)
   const vecs = (n) => Array.from({ length: n }, () => new V())
   const spine = vecs(40),
+    lane = vecs(40),
     X = vecs(40),
     Y = vecs(40),
     up = new V(0, 1, 0)
@@ -481,7 +591,6 @@ function creature(root, U, source, sand, lite) {
       start: o.start ?? U.uTime.value,
       sent: new Set(),
     }
-    U.activeTrail.value = true
     notify('rumble')
   }
   function frames() {
@@ -518,15 +627,14 @@ function creature(root, U, source, sand, lite) {
       q = rise * (1 - sink)
     const rho = (2 * rear) / PI,
       base = groundAt(stop.x, stop.z)
-    const tr = U.uTr.value
     model.visible = loaded && age >= 0 && age < 12.8
-    U.breakout.value = smoothstep(age, 0, 0.68)
+    const hold = 1 - smoothstep(age, 0, 0.6)
     U.castPower.value = smoothstep(q, 0, 0.6)
     for (let i = 0; i < 40; i++) {
       const u = (i * 24.878 * R) / 39,
         p = path(d - u, spine[i])
-      const z0 = p.z,
-        h = p.y
+      const h = p.y
+      lane[i].copy(p)
       // Raise the nose in a quarter arc. Progressively release each buried ring.
       const arc = rear * q - u
       if (arc > 0) {
@@ -543,24 +651,42 @@ function creature(root, U, source, sand, lite) {
         if (age > 0) p.z += rear * q * (1 - smoothstep(u, rear, rear + 4))
       }
       if (age >= 8.4) p.y -= sink * 0.38
-      const kind = age < 0.68 ? -2 : age < 12.8 ? -1 : age - 12.8
-      tr[i].set(
-        p.x,
-        z0,
-        age < 0.68 ? R * (0.42 + 0.57 * exp(-u * 0.3)) * smoothstep(elapsed, 0, 0.7) : R,
-        kind,
-      )
     }
     frames()
+    // Hand the body to the sand: it lifts, presses and drains; gravity does the rest.
+    const swell = smoothstep(elapsed, 0, 0.7) * hold
+    if (swell > 0.01)
+      for (let i = 0; i < 39; i++) {
+        const u = (i * 24.878 * R) / 39
+        bed.lift(lane[i].x, lane[i].z, lane[i + 1].x, lane[i + 1].z, R * (0.4 + 0.62 * exp(-u * 0.3)) * swell)
+      }
+    if (age > 0.1 && age < 12.8) {
+      const ease = 1 - exp(-dt * 3.4)
+      if (age < 8.4)
+        for (let i = 3; i < 13; i++) bed.press(lane[i].x, lane[i].z, R * 1.05, 0.22 * rise, ease * 0.5)
+      bed.press(stop.x, stop.z + 0.35 * q, R * 1.24, 0.34 * rise * (1 - sink), ease * (1 - sink))
+      // as it leaves, the hole empties beneath it and the rim keeps sliding in
+      if (sink > 0) bed.drain(stop.x, stop.z + 0.1, R * 1.02, 1.5 * smoothstep(sink, 0, 0.8), 1 - exp(-dt * 5))
+    }
+    bed.step(Math.min(dt, 0.05), age < 0.6 ? 1.25 : age < 12.8 ? 0.12 : 0.42)
+    for (let i = 0; i < bed.slides.length; i += 2) {
+      const x = bed.slides[i],
+        z = bed.slides[i + 1],
+        y = groundAt(x, z) + bed.at(x, z)
+      for (let k = 0; k < 2; k++) sand.emit(x, y + 0.03, z, Math.random() * 0.5 - 0.25, 0.35 * Math.random(), Math.random() * 0.5 - 0.25, 0.7)
+      if (Math.random() < 0.1) sand.puff(x, y + 0.08, z, 0.2, 0.12, 0.1, 0.42, 0.2)
+    }
+    const jolt = age - 0.32
+    U.uShock.value.set(stop.x, stop.z, Math.max(0, jolt), jolt > 0 && jolt < 3.2 ? 0.2 * exp(-jolt * 1.15) * smoothstep(jolt, 0, 0.12) : 0)
     const front = spine[0],
       rand = Math.random
     if (age < 0) {
       let a = path(d + lead, new V())
       sand.wake(a, dt, smoothstep(elapsed, 0, 0.55))
-      for (let j = 0; j < (lite ? 220 : 620) * dt; j++)
+      for (let j = 0; j < (lite ? 320 : 900) * dt; j++)
         sand.emit(
           a.x + rand() * 0.52 - 0.26,
-          a.y + 0.56 + rand() * 0.22,
+          a.y + bed.at(a.x, a.z) + 0.02 + rand() * 0.1,
           a.z + rand() * 0.5 - 0.25,
           rand() * 1.8 - 0.9,
           rand() * 1.65,
@@ -574,7 +700,7 @@ function creature(root, U, source, sand, lite) {
         true,
       )
       const amount = age < 3.6 ? 1 : age > 8.4 ? 0.72 : 0.12
-      for (let j = 0; j < dt * (lite ? 430 : 1300) * amount; j++) {
+      for (let j = 0; j < dt * (lite ? 760 : 2300) * amount; j++) {
         const a = rand() * PI * 2,
           r = 0.72 + rand() * 0.22
         sand.emit(
@@ -619,6 +745,7 @@ function creature(root, U, source, sand, lite) {
 
 export function buildDesert(parent, { portal = false, ph = 4 / 3, lite = false, worm } = {}) {
   init()
+  const bed = sandBed(groundAt, lite)
   const root = new T.Group()
   parent.add(root)
   const U = {}
@@ -626,17 +753,18 @@ export function buildDesert(parent, { portal = false, ph = 4 / 3, lite = false, 
     uTime: 0,
     uPx: 1,
     screenH: 720,
-    breakout: 0,
+    uGust: 0.4,
+    uShock: new T.Vector4(0, 0, 0, 0),
+    bed: bed.tex,
+    bedBox: bed.box,
     uW2L: new T.Matrix4(),
     uCam: new V(),
     sun: SUN,
     heights: tex,
     ph,
     uPortal: +portal,
-    activeTrail: false,
     castPower: 0,
     shadowPts: Array.from({ length: 12 }, () => new V()),
-    uTr: Array.from({ length: 40 }, () => new T.Vector4(0, 0, 0, 0)),
     uT: 0,
     photo: null,
   }))
@@ -677,8 +805,8 @@ export function buildDesert(parent, { portal = false, ph = 4 / 3, lite = false, 
     slab.renderOrder = -1
     occ.add(slab)
   }
-  const sand = particles(root, U, lite),
-    animal = creature(root, U, worm, sand, lite)
+  const sand = particles(root, U, bed, lite),
+    animal = creature(root, U, worm, sand, bed, lite)
   let start = null,
     reverse = false,
     photo,
@@ -754,6 +882,8 @@ export function buildDesert(parent, { portal = false, ph = 4 / 3, lite = false, 
       U.uPx.value = renderer.getPixelRatio()
       U.screenH.value = renderer.domElement.height
       U.uTime.value = t
+      // gusts: slow swells with quicker flutter on top
+      U.uGust.value = clamp(0.42 + 0.34 * sin(t * 0.61 + 1) * sin(t * 0.23) + 0.2 * sin(t * 1.37) + 0.08 * sin(t * 3.1), 0.05, 1)
       if (photo) {
         let k = start == null ? 0 : clamp((t - start) / 1.8, 0, 1)
         U.uT.value = reverse ? 1 - k : k
@@ -764,6 +894,7 @@ export function buildDesert(parent, { portal = false, ph = 4 / 3, lite = false, 
       sand.update(dt)
     },
     dispose() {
+      bed.dispose()
       root.traverse((o) => {
         o.material?.dispose()
         if (o.material?.vertexShader !== wormVS) o.geometry?.dispose()

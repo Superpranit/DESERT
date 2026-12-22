@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { loadWorm, buildDesert, groundAt, SUN } from './desert.js?v=25'
-import { sound, rumble, scatter, thoughtCue, showBubble, placeBubble } from './overlay.js?v=25'
+import { loadWorm, buildDesert, groundAt, SUN } from './desert.js?v=26'
+import { sound, cue, stopCue, showBubble, placeBubble } from './overlay.js?v=26'
 
 const $ = (s) => document.querySelector(s),
   V = T.Vector3,
@@ -151,26 +151,15 @@ function makeFilm() {
   for (let z = -6.5; z >= -10.5; z -= 0.1) cruise.y = Math.max(cruise.y, groundAt(0, z) + 0.85)
   world.onEvent((event, late) => {
     root.dataset.event = event
-    if (event === 'rumble') {
-      rumble(9, 0.25)
-      scatter(8.8, 205, 730, 0.21, -0.91, 0.19)
-    }
     if (event === 'emerge') {
-      rumble(4, 0.38, true)
-      scatter(3.1, 310, 112, 0.62)
-      scatter(3.8, 3900, 630, 0.116, -0.3, 0.58)
       buzz([130, 80, 220])
     }
     if (event === 'think') {
       showBubble(true)
-      thoughtCue()
       buzz(70)
     }
     if (event === 'unthink') showBubble(false)
-    if (event === 'dive') {
-      rumble(4, 0.27)
-      scatter(4.5, 2250, 245, 0.16, 0.2, -0.3)
-    }
+    if (event === 'dive') buzz([60, 90, 60, 90, 160])
     if (event === 'gone') gone = world.U.uTime.value - late
   })
   function begin(pose, t) {
@@ -185,7 +174,6 @@ function makeFilm() {
     ])
     state('flight')
     world.gust()
-    scatter(5.1, 140, 510, 0.23)
     cinema.style.opacity = '1'
     cinema.hidden = false
     track.querySelector('canvas').style.visibility = 'hidden'
@@ -233,12 +221,14 @@ function makeFilm() {
     if (!crossed && c.position.z < -0.02) {
       crossed = true
       crossTime = t
+      cue('cross')
       world.occ.visible = false
       world.U.uPortal.value = 0
     }
     if (crossed && t - crossTime > 0.25 && gone === null) ar.classList.add('on')
     if (!started && k >= 0.72 && !orbit) {
       started = true
+      cue('story', t - beginTime - 0.72 * duration)
       world.journey({
         start: beginTime + 0.72 * duration,
         stop: new V(0, 0, cruise.z - 6.6),
@@ -316,6 +306,7 @@ function printSequence() {
     falling = false
   return (t, dt) => {
     if (!tracking) {
+      if (falling) stopCue('scan')
       first = null
       falling = false
       printWorld.dissolve(null)
@@ -329,8 +320,7 @@ function printSequence() {
       falling = true
       printWorld.dissolve(first + 0.6)
       buzz(38)
-      rumble(2, 0.1)
-      scatter(2.4, 3800, 1050, 0.114, -0.75, 0.85)
+      cue('scan', age - 0.6)
     }
     if (age >= 1.2) printWorld.spill(dt, lite ? 2 : 4)
     if (age >= 2.8) {

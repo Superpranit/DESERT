@@ -50,109 +50,135 @@ export function placeBubble(pt) {
     .querySelector('.saytail path')
     .setAttribute('d', `M${a} 178 Q${a + 3} ${my} ${tx} ${ty} Q${b - 3} ${my + 8} ${b} 178Z`)
 }
+// ---- sound. Three rendered tracks follow the story clock, over a live wind that never repeats.
 let ctx,
   master,
-  buffer,
+  windLevel,
   muted = false
+const tracks = {},
+  playing = {}
+for (const name of ['scan', 'cross', 'story'])
+  tracks[name] = { file: fetch(name + '.mp3?v=26').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null) }
+const clock = () => performance.now() / 1000
+function label() {
+  const on = ctx?.state === 'running' && !muted
+  document.querySelector('#sound').textContent = on ? 'Sound on' : 'Sound off'
+  document.documentElement.classList.toggle('heard', on)
+}
+// If sound is allowed late, each track joins at the right moment instead of from its start.
+function join(name) {
+  const cue = playing[name],
+    audio = tracks[name].audio
+  if (!cue || cue.source || !audio || ctx?.state !== 'running') return
+  const at = clock() - cue.began
+  if (at >= audio.duration - 0.05) return
+  const source = ctx.createBufferSource(),
+    gain = ctx.createGain()
+  source.buffer = audio
+  source.connect(gain).connect(master)
+  gain.gain.setValueAtTime(at > 0.12 ? 0 : 1, ctx.currentTime)
+  if (at > 0.12) gain.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.25)
+  source.start(0, Math.max(0, at))
+  cue.source = source
+  cue.gain = gain
+}
+export function stopCue(name, fade = 0.25) {
+  const cue = playing[name]
+  delete playing[name]
+  if (!cue?.source) return
+  cue.gain.gain.setTargetAtTime(0, ctx.currentTime, fade / 3)
+  cue.source.stop(ctx.currentTime + fade * 2)
+}
+export function cue(name, late = 0) {
+  stopCue(name, 0.1)
+  playing[name] = { began: clock() - late }
+  if (name === 'story' && windLevel) {
+    // the wind steps back for the encounter, then returns
+    const t = ctx.currentTime
+    windLevel.gain.cancelScheduledValues(t)
+    windLevel.gain.setTargetAtTime(0.35, t, 1.5)
+    windLevel.gain.setTargetAtTime(1, t + 20.5, 1.2)
+  }
+  join(name)
+}
 export function sound(toggle = false) {
-  if (toggle && ctx) {
+  if (ctx) {
     if (ctx.state !== 'running') {
       muted = false
       ctx.resume()
-    } else muted = !muted
-    master.gain.setTargetAtTime(muted ? 0 : 0.68, ctx.currentTime, 0.012)
-    ctx.onstatechange()
+    } else if (toggle) muted = !muted
+    master.gain.setTargetAtTime(muted ? 0 : 0.95, ctx.currentTime, 0.012)
+    label()
     return
   }
-  if (ctx || !window.AudioContext) return
-  ctx = new AudioContext()
+  if (!window.AudioContext) return
+  // play through the speaker even when an iPhone is on silent, like a film would
+  try {
+    if (navigator.audioSession) navigator.audioSession.type = 'playback'
+  } catch {}
+  ctx = new AudioContext({ latencyHint: 'interactive' })
   master = ctx.createGain()
-  master.gain.value = 0.68
+  master.gain.value = 0.95
   master.connect(ctx.destination)
-  buffer = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate)
-  const data = buffer.getChannelData(0)
-  for (let i = 0; i < data.length; i++) data[i] = 2 * Math.random() - 1
-  const wind = ctx.createBufferSource(),
-    filter = ctx.createBiquadFilter(),
-    gain = ctx.createGain()
-  wind.buffer = buffer
-  wind.loop = true
-  filter.type = 'bandpass'
-  filter.frequency.value = 395
-  wind.connect(filter).connect(gain).connect(master)
-  gain.gain.value = 0
-  gain.gain.linearRampToValueAtTime(0.12, ctx.currentTime + 2)
-  const breath = ctx.createOscillator(),
-    sway = ctx.createGain(),
-    sigh = ctx.createGain()
-  breath.frequency.value = 0.097
-  sway.gain.value = 150
-  sigh.gain.value = 0.035
-  breath.connect(sway).connect(filter.frequency)
-  breath.connect(sigh).connect(gain.gain)
-  breath.start()
-  wind.start()
-  ctx.onstatechange = () =>
-    (document.querySelector('#sound').textContent =
-      ctx.state === 'running' && !muted ? 'Sound on' : 'Sound off')
+  for (const [name, track] of Object.entries(tracks))
+    track.file
+      .then((data) => data && ctx.decodeAudioData(data))
+      .then((audio) => {
+        track.audio = audio
+        join(name)
+      })
+      .catch(() => {})
+  // two takes of wind, one per ear, each breathing at its own pace
+  windLevel = ctx.createGain()
+  windLevel.connect(master)
+  const length = ctx.sampleRate * 6,
+    noise = ctx.createBuffer(2, length, ctx.sampleRate)
+  for (let c = 0; c < 2; c++) {
+    const data = noise.getChannelData(c)
+    let soft = 0
+    for (let i = 0; i < length; i++) {
+      soft += (2 * Math.random() - 1 - soft) * 0.32
+      data[i] = soft * Math.min(1, i / 4000, (length - i) / 4000)
+    }
+  }
+  for (const [side, tone, pace, depth, level] of [
+    [-0.75, 330, 0.083, 150, 0.15],
+    [0.75, 470, 0.061, 210, 0.12],
+    [0.1, 1250, 0.137, 420, 0.03],
+  ]) {
+    const source = ctx.createBufferSource(),
+      filter = ctx.createBiquadFilter(),
+      gain = ctx.createGain(),
+      place = ctx.createStereoPanner(),
+      breath = ctx.createOscillator(),
+      sway = ctx.createGain(),
+      sigh = ctx.createGain()
+    source.buffer = noise
+    source.loop = true
+    source.playbackRate.value = 0.9 + 0.2 * Math.random()
+    filter.type = 'bandpass'
+    filter.Q.value = tone > 1000 ? 5 : 1.1
+    filter.frequency.value = tone
+    place.pan.value = side
+    breath.frequency.value = pace
+    sway.gain.value = depth
+    sigh.gain.value = level * 0.45
+    gain.gain.setValueAtTime(0, ctx.currentTime)
+    gain.gain.linearRampToValueAtTime(level, ctx.currentTime + 2.5)
+    source.connect(filter).connect(gain).connect(place).connect(windLevel)
+    breath.connect(sway).connect(filter.frequency)
+    breath.connect(sigh).connect(gain.gain)
+    breath.start()
+    source.start()
+  }
+  ctx.onstatechange = () => {
+    label()
+    for (const name in playing) join(name)
+  }
   ctx.resume()
-  ctx.onstatechange()
+  label()
 }
-export function rumble(sec, volume, call = false) {
-  if (!ctx || ctx.state !== 'running') return
-  const now = ctx.currentTime
-  for (let i = 0; i < 4; i++) {
-    const osc = ctx.createOscillator(),
-      gain = ctx.createGain()
-    osc.type = call ? 'triangle' : 'sine'
-    osc.frequency.value = call ? [48, 72, 96, 145][i] : [31, 38, 41, 77][i]
-    osc.frequency.exponentialRampToValueAtTime(osc.frequency.value * (call ? 0.52 : 1.29), now + sec)
-    gain.gain.value = 0
-    gain.gain.linearRampToValueAtTime(volume / (i + 1), now + 0.21 * sec)
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + sec)
-    osc.connect(gain).connect(master)
-    osc.start()
-    osc.stop(now + sec)
-  }
-}
-
-// All cues follow scene events so the sound can wait for a poster lock.
-export function scatter(duration, low, high, level, from = 0, to = 0) {
-  if (!ctx || ctx.state !== 'running') return
-  const noise = ctx.createBufferSource(),
-    filter = ctx.createBiquadFilter()
-  const gain = ctx.createGain(),
-    pan = ctx.createStereoPanner(),
-    t = ctx.currentTime
-  noise.buffer = buffer
-  noise.loop = true
-  filter.type = 'bandpass'
-  filter.Q.value = 0.84
-  filter.frequency.setValueAtTime(low, t)
-  filter.frequency.exponentialRampToValueAtTime(high, t + duration)
-  gain.gain.setValueAtTime(0.0001, t)
-  gain.gain.linearRampToValueAtTime(level, t + duration * 0.23)
-  gain.gain.linearRampToValueAtTime(level * 0.62, t + duration * 0.56)
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration)
-  pan.pan.setValueAtTime(from, t)
-  pan.pan.linearRampToValueAtTime(to, t + duration * 0.81)
-  noise.connect(filter).connect(gain).connect(pan).connect(master)
-  noise.start(t)
-  noise.stop(t + duration)
-}
-export function thoughtCue() {
-  if (!ctx || ctx.state !== 'running') return
-  for (const [i, pitch] of [345, 475, 605, 740].entries()) {
-    const t = ctx.currentTime + i * 0.117
-    const osc = ctx.createOscillator(),
-      gain = ctx.createGain()
-    osc.frequency.setValueAtTime(pitch, t)
-    osc.frequency.exponentialRampToValueAtTime(pitch * 0.65, t + 0.158)
-    gain.gain.setValueAtTime(0.0001, t)
-    gain.gain.linearRampToValueAtTime(0.063, t + 0.014)
-    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.18)
-    osc.connect(gain).connect(master)
-    osc.start(t)
-    osc.stop(t + 0.18)
-  }
-}
+// Browsers keep a page silent until it is touched: let any tap, anywhere, open the sound.
+addEventListener('pointerdown', (e) => {
+  if (!e.target.closest?.('button,a') && (!ctx || ctx.state !== 'running')) sound()
+})

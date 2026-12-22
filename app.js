@@ -4,8 +4,8 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js'
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js'
-import { loadWorm, buildDesert, groundAt } from './desert.js?v=24'
-import { sound, rumble, scatter, thoughtCue, showBubble, placeBubble } from './overlay.js?v=24'
+import { loadWorm, buildDesert, groundAt, SUN } from './desert.js?v=25'
+import { sound, rumble, scatter, thoughtCue, showBubble, placeBubble } from './overlay.js?v=25'
 
 const $ = (s) => document.querySelector(s),
   V = T.Vector3,
@@ -96,13 +96,22 @@ function makeRenderer() {
 }
 function gradePass() {
   return new ShaderPass({
-    uniforms: { tDiffuse: { value: null }, time: { value: 0 }, flash: { value: 0 } },
+    uniforms: { tDiffuse: { value: null }, time: { value: 0 }, flash: { value: 0 }, sunAt: { value: new T.Vector3() } },
+    defines: { RAYS: lite ? 8 : 16 },
     vertexShader: `varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform sampler2D tDiffuse;uniform float time,flash;varying vec2 v;
+    fragmentShader: `uniform sampler2D tDiffuse;uniform float time,flash;uniform vec3 sunAt;varying vec2 v;
  void main(){
  vec2 uv=v;float haze=exp(-abs(v.y-.52)*19.);
  uv.x+=.00095*haze*sin(v.y*351.+time*3.+sin(v.x*27.+time));
  vec3 col=texture2D(tDiffuse,uv).rgb;
+ // Light shafts: anything standing in front of the glow, dust included, throws a soft streak of shade.
+ if(sunAt.z>.01){
+  vec2 toward=(sunAt.xy-v)*.62/float(RAYS);
+  float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00583))));
+  vec2 at=v+toward*jitter;float fall=1.;vec3 shaft=vec3(0.);
+  for(int i=0;i<RAYS;i++){at+=toward;vec3 s=texture2D(tDiffuse,clamp(at,.002,.998)).rgb;shaft+=max(s-.62,0.)*fall;fall*=.93;}
+  col+=min(shaft/float(RAYS),1.6)*vec3(.62,.40,.20)*sunAt.z;
+ }
  float l=dot(col,vec3(.299,.587,.114));
  col=mix(vec3(l),col,1.045);col=mix(col,col*vec3(1.12,.93,.79),.28);
  col*=.92+.14*smoothstep(.15,.68,l);
@@ -137,7 +146,8 @@ function makeFilm() {
     pitch = 0
   const duration = reduced ? 3 : 5.2,
     cruise = new V(0, -0.35, -6.5),
-    focus = new V()
+    focus = new V(),
+    aim = new V()
   for (let z = -6.5; z >= -10.5; z -= 0.1) cruise.y = Math.max(cruise.y, groundAt(0, z) + 0.85)
   world.onEvent((event, late) => {
     root.dataset.event = event
@@ -184,7 +194,25 @@ function makeFilm() {
       mind.controller.stopProcessVideo()
     }
   }
+  // If a phone struggles, trade a little sharpness for smooth motion.
+  let clock = 0,
+    slow = 0,
+    sharp = ratio
+  function pace() {
+    const wall = performance.now(),
+      took = wall - clock
+    clock = wall
+    if (manual || took > 400) return
+    slow = lerp(slow, took, 0.05)
+    if (slow > 31 && sharp > 0.85) {
+      sharp = Math.max(0.85, sharp * 0.84)
+      slow = 18
+      r.setPixelRatio(sharp)
+      composer.setPixelRatio(sharp)
+    }
+  }
   function render(t, dt) {
+    pace()
     const age = t - beginTime,
       k = clamp(age / duration, 0, 1),
       f = smoothstep(k, 0, 1)
@@ -248,6 +276,10 @@ function makeFilm() {
     }
     if (crossed) {
       grade.uniforms.time.value = t
+      c.updateMatrixWorld()
+      const face = c.getWorldDirection(aim).dot(SUN)
+      aim.copy(c.position).addScaledVector(SUN, 60).project(c)
+      grade.uniforms.sunAt.value.set(aim.x * 0.5 + 0.5, aim.y * 0.5 + 0.5, smoothstep(face, 0.35, 0.85))
       grade.uniforms.flash.value = 0.54 * (1 - smoothstep(t - crossTime, 0, 0.69))
       composer.render(dt)
     } else r.render(s, c)

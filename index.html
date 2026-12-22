@@ -34,7 +34,7 @@ footer svg{width:40px}
 .bars:before{top:0;transform-origin:top}.bars:after{bottom:0;transform-origin:bottom}.on .bars:before,.on .bars:after{transform:scaleY(1)}
 #scan,#loading,#error,.end{display:flex;align-items:center;justify-content:center;flex-direction:column;gap:25px;z-index:4;text-align:center}
 #scan div{width:min(62vw,47vh);aspect-ratio:3/4;border:2px solid #ffe9bc;mask:conic-gradient(#000 0 0) content-box,conic-gradient(#000 0 0);padding:24px;clip-path:polygon(0 0,12% 0,12% 5%,88% 5%,88% 0,100% 0,100% 10%,94% 10%,94% 90%,100% 90%,100% 100%,88% 100%,88% 95%,12% 95%,12% 100%,0 100%,0 90%,6% 90%,6% 10%,0 10%)}
-#scan span{padding:12px 20px;border-radius:30px;background:#120900a8}
+#scan em{font:500 13px Manrope,sans-serif;letter-spacing:.04em;margin-top:-12px;opacity:.85;text-shadow:0 1px 6px #000}.heard #scan em{display:none}#scan span{padding:12px 20px;border-radius:30px;background:#120900a8}
 #loading,#error,.end{background:#1a0f08;padding:9vw}#error p{max-width:34em;line-height:1.7}
 #loading:after{content:"";width:150px;height:1px;background:linear-gradient(90deg,#633920,#ffe7aa,#633920);background-size:200%;animation:load 1.2s infinite}
 @keyframes load{to{background-position:200%}}
@@ -63,11 +63,11 @@ footer svg{width:40px}
 <div class="actions"><button id="preview" class="btn primary"><svg viewBox="0 0 18 18" width="16" fill="currentColor"><path d="M4 1.5 17 9 4 16.5Z"/></svg>Watch preview</button>
 <button id="camera" class="btn"><svg width="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.45"><path d="M2 7V2h5m6 0h5v5m0 6v5h-5M7 18H2v-5"/><circle cx="10" cy="10" r="4"/></svg>Start camera</button></div>
 </main><footer><svg viewBox="0 0 50 26" fill="none" stroke="currentColor"><path d="M0 22q16-11 31-5t19 1M3 25q10-7 21-5m7-3q11-7 18-4"/><path d="M14 14a10 10 0 0 1 20-1"/></svg><span>Headphones recommended</span></footer></div>
-<div id="ar" hidden><div id="track"></div><div id="cinema"></div><div class="bars"></div><div id="scan" hidden><div></div><span>Point at the poster</span></div>
+<div id="ar" hidden><div id="track"></div><div id="cinema"></div><div class="bars"></div><div id="scan" hidden><div></div><span>Point at the poster</span><em>Tap once for sound</em></div>
 <div id="think" hidden></div>
 <div class="end" hidden><div class="small">The dunes fall silent</div><h2>Sand Leviathan</h2><button id="again" class="btn primary">Play again</button></div>
 <div id="loading" hidden></div>
 <div id="error" hidden><p role="alert"></p><button class="btn primary" id="fallback">Watch preview</button><button class="btn" id="home">Back</button></div>
 <div class="tools"><button id="sound">Sound off</button><button id="close" aria-label="Close experience">×</button></div></div>
-<script type="module" src="app.js?v=25"></script>
+<script type="module" src="app.js?v=26"></script>
 </body></html>
